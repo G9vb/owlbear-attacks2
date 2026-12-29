@@ -2,15 +2,16 @@
 const PSFX = "https://raw.githubusercontent.com/JimHPerry/psfx/main/library/";
 let ctx, master;
 // Общая громкость: всё звучит мягче.
-const out = () => { if (!master) { master = audio().createGain(); master.gain.value = 0.55; master.connect(audio().destination); } return master; };
+const out = () => { if (!master) { master = audio().createGain(); master.gain.value = 0.7; const c = audio().createDynamicsCompressor(); master.connect(c); c.connect(audio().destination); } return master; };
 const cache = {};
 export const audio = () => (ctx ??= new AudioContext());
 const load = name => (cache[name] ??= fetch(name.includes("/") ? PSFX + name + ".ogg" : "./" + name)
   .then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); })
   .then(b => audio().decodeAudioData(b)));
 async function sample(name, rate = 1, volume = 1, offset = 0, length) {
+  const buffer = await load(name);
   const source = audio().createBufferSource(), gain = audio().createGain();
-  source.buffer = await load(name);
+  source.buffer = buffer;
   source.playbackRate.value = rate;
   gain.gain.value = volume;
   source.connect(gain).connect(out());
@@ -44,7 +45,7 @@ export function play(full) {
     at(1180, glint);
   } else if (kind === "bow") {
     // Ваш файл целиком: спуск на 1,3 с, попадание на 2,4 с.
-    sample("bow.mp3", 1, 1.3); at(150, () => sample("creak_1.ogg", 1.3, 0.6));
+    sample("bow.mp3", 1, 1.3);
   } else if (kind === "fire") {
     // Заряд, пуск и взрыв из одного файла.
     sample("fire.mp3", 1, 1.3, 0.35, 1.55); at(1250, glint);
