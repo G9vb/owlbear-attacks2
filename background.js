@@ -1,7 +1,7 @@
 import OBR, { buildImage, buildCurve } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { END, HIT, POWER, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.0";
-import { startRoom } from "./room.js?v=11.2.0";
-import { pullPosition, tonguePaths } from "./toad.js?v=11.2.0";
+import { END, HIT, POWER, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.2";
+import { startRoom } from "./room.js?v=11.2.2";
+import { pullPosition, tonguePaths } from "./toad.js?v=11.2.2";
 
 // Стоп-кадр: время замирает в момент попадания.
 const warp = (t, hit, stop) => !hit || t < hit ? t : Math.max(hit, t - stop);
@@ -118,7 +118,7 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
   const sprites = [];
   // Предмет живёт с from до to; update задаёт его положение.
   const sprite = (from, to, make, update, fixed = false) => sprites.push({ from, to, make, update, fixed });
-  const hitSize = (size, normal, max) => Math.min(dpi * max, size * normal * Math.sqrt(level.size));
+  const hitSize = (size, normal, max) => Math.min(dpi * max * 1.15, size * normal * 1.25 * Math.sqrt(level.size));
   const burst = (name, at, location, size, angle = dir) => {
     const [width, duration] = impactMedia[name];
     sprite(at, at + duration, () => center("impact-" + name, width),
@@ -139,7 +139,7 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
   if (kind === "sword") {
     sprite(0, 2400, () => video("slash", 800, 600), (it, ms) => place(it, here(ms), actorSize / dpi * 1.15, undefined, dir));
     glint(1420, polar(here(1420), dir - 1.4, actorSize));
-    burst("steel", HIT.sword, polar(b, dir + Math.PI, s * .29), hitSize(s, 1.90, 2.7));
+    burst("steel", HIT.sword, polar(b, dir + Math.PI, s * .29), hitSize(s, 2.4, 3.3));
   } else if (kind === "bow") {
     const rel = RELEASE.bow, hit = HIT.bow;
     const bowAt = ms => polar(here(ms), dir, Math.min(actorSize * .46, dist * .29));
@@ -183,7 +183,7 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
       it.style.strokeOpacity = .42;
       it.points = [arrowAt(Math.max(rel, ms - 62)), arrowAt(Math.max(rel, ms - 30)), arrowAt(ms)];
     });
-    burst("steel", hit, land, hitSize(s, 1.24, 1.85));
+    burst("steel", hit, land, hitSize(s, 1.8, 2.6));
   } else if (kind === "fire") {
     const rel = RELEASE.fire, hit = HIT.fire;
     const hand = ms => polar(here(ms), dir - .85, actorSize * .64);
@@ -194,8 +194,8 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
       place(it, hand(ms), sq(size, 800), undefined, ms / 250);
     });
     projectile("flame", 448, 224, rel, hit, ms => mix(launch, land, part(ms, rel, hit) ** 1.25),
-      Math.min(dpi * 2.55, actorSize * 2.1), aim, 1.17);
-    burst("flame", hit, land, hitSize(s, 2.68, 3.7), aim);
+      Math.min(dpi * 4.2, actorSize * 3.4), aim, 1.35);
+    burst("flame", hit, land, hitSize(s, 3.4, 4.6), aim);
   } else if (kind === "hadar") {
     const under = (name, w) => () => { const it = center(name, w); it.layer = "DRAWING"; return it; };
     const diameter = Math.min(dpi * 7.7, Math.max(dpi * 6.5, actorSize * 6.65));
@@ -233,8 +233,8 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
     } else if (element === "cold") {
       sprite(rel - 100, hit + 580, long("frost", 1280, 320), along, true);
     } else if (element === "fire") {
-      projectile("flame", 448, 224, rel, hit, at, Math.min(dpi * 2.15, actorSize * 1.62), aim);
-      burst("flame", hit, land, hitSize(s, 2.18, 3.2), aim);
+      projectile("flame", 448, 224, rel, hit, at, Math.min(dpi * 3.6, actorSize * 2.8), aim, 1.25);
+      burst("flame", hit, land, hitSize(s, 3.1, 4.2), aim);
     } else if (element === "acid") {
       sprite(hit, hit + 590, () => center("splash", 400), it => place(it, land, sq(hitSize(s, 1.85, 2.5), 400), undefined, aim), true);
     } else if (element === "poison") {
@@ -394,33 +394,47 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
 }
 
 // Токены двигаются временно и сами возвращаются на место.
+// Для языка взаимодействие заканчивается сразу после подтягивания, чтобы стол не «замирал».
 async function moveTokens(kind, tokens, centers, s, actorSize, power, startAt, signal, tonguePlan) {
   if (signal.aborted) return;
   const level = POWER[power] ?? POWER.normal;
-  const [update, stop] = await OBR.interaction.startItemInteraction(tokens);
+  let update, stop;
+  try {
+    [update, stop] = await OBR.interaction.startItemInteraction(tokens);
+  } catch (error) {
+    console.warn("Атаки: не удалось начать взаимодействие с токенами", error);
+    return;
+  }
   try {
     const start = performance.now() + startAt - Date.now(), reach = reachOf(centers[0], centers[1], s, actorSize);
+    // Язык: крутим анимацию только до конца подтягивания, иначе interaction держит весь стол.
+    const limit = tonguePlan ? Math.min(END[kind], 1700) : Math.min(END[kind], 6000);
     let ms = 0;
-    while (!signal.aborted && ms < Math.min(END[kind], 6000)) {
+    while (!signal.aborted && ms < limit) {
       ms = warp(performance.now() - start, HIT[kind], level.stop);
       if (ms < 0) { await wait(Math.min(30, -ms)); continue; }
-      update(list => list.forEach((token, i) => {
-        if (i && tonguePlan) {
-          token.position = pullPosition(tokens[i].position, tonguePlan, ms);
-          return;
-        }
-        const to = centers[i || 1];
-        const dir = Math.atan2(to.y - centers[0].y, to.x - centers[0].x);
-        const m = motion(kind, ms, dir, i ? s : actorSize, reach), p = i ? m.b : m.a;
-        token.position = moved(tokens[i].position, dir, i ? { ...p, shift: p.shift * level.push } : p);
-        token.rotation = tokens[i].rotation + p.tilt;
-        const k = 1 + (kind === "goblin" ? .09 : .20) * (p.hop ?? 0);
-        token.scale = { x: tokens[i].scale.x * (k + .025 * (p.crouch ?? 0)), y: tokens[i].scale.y * (k - .10 * (p.crouch ?? 0)) };
-      }));
+      try {
+        update(list => list.forEach((token, i) => {
+          if (i && tonguePlan) {
+            token.position = pullPosition(tokens[i].position, tonguePlan, ms);
+            return;
+          }
+          const to = centers[i || 1];
+          const dir = Math.atan2(to.y - centers[0].y, to.x - centers[0].x);
+          const m = motion(kind, ms, dir, i ? s : actorSize, reach), p = i ? m.b : m.a;
+          token.position = moved(tokens[i].position, dir, i ? { ...p, shift: p.shift * level.push } : p);
+          token.rotation = tokens[i].rotation + p.tilt;
+          const k = 1 + (kind === "goblin" ? .09 : .20) * (p.hop ?? 0);
+          token.scale = { x: tokens[i].scale.x * (k + .025 * (p.crouch ?? 0)), y: tokens[i].scale.y * (k - .10 * (p.crouch ?? 0)) };
+        }));
+      } catch (error) {
+        console.warn("Атаки: обновление токенов прервано", error);
+        break;
+      }
       await wait(29);
     }
   } finally {
-    stop();
+    try { stop(); } catch (error) { console.warn("Атаки: stop interaction", error); }
   }
 }
 

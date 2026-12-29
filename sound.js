@@ -1,5 +1,5 @@
-import { allowedAttack, END, HIT, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.0";
-import { PULL_START } from "./toad.js?v=11.2.0";
+import { allowedAttack, END, HIT, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.2";
+import { PULL_START } from "./toad.js?v=11.2.2";
 
 let context, output, grain;
 const cache = new Map();
@@ -188,9 +188,10 @@ export function play(full, power = "normal", startAt = Date.now(), id = crypto.r
       at(1180, () => glint(job));
       break;
     case "bow":
-      clip(0, "bow.mp3", 1, 1.2, 0, 1.28, .05);
-      clip(release, "bow.mp3", 1, 1.3, 1.345, .29, .065);
-      clip(hit, "bow.mp3", 1, 1.2, 2.38, .62, .085);
+      // Полный цикл лука: натяжение → выстрел → попадание (файлу 4.2 с).
+      clip(0, "bow.mp3", 1, 1.25, 0, 1.35, .04);
+      clip(release, "bow.mp3", 1, 1.35, 1.32, .38, .05);
+      clip(hit, "bow.mp3", 1, 1.25, 2.30, .75, .1);
       break;
     case "fire":
       clip(0, "fire.mp3", 1, 1.3, .35, 1.55);

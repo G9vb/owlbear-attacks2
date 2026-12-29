@@ -46,7 +46,7 @@ export const AUDIO = "com.vadim.fx/audio-v11.1";
 
 export function urlFor(name) {
   const url = new URL(name, import.meta.url);
-  url.searchParams.set("v", "11.2.0");
+  url.searchParams.set("v", "11.2.2");
   return url;
 }
 

@@ -1,9 +1,9 @@
 import OBR, { buildCurve } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 import {
   acceptsSelf, AIM, allowedAttack, AUDIO, END, HIT, isMonster, isToken, MONSTER_PLAY, PLAY, POWER, selfCast, urlFor,
-} from "./catalog.js?v=11.2.0";
-import { audio, audioReady, play, preload, stopAllSounds, stopSound } from "./sound.js?v=11.2.0";
-import { GRAPPLE, PULL_END, planTongue, sameTransform, toadGrapple } from "./toad.js?v=11.2.0";
+} from "./catalog.js?v=11.2.2";
+import { audio, audioReady, play, preload, stopAllSounds, stopSound } from "./sound.js?v=11.2.2";
+import { PULL_END, planTongue, sameTransform } from "./toad.js?v=11.2.2";
 
 const TOOL = "com.vadim.fx/tool";
 const MODE = "com.vadim.fx/aim-mode";
@@ -92,51 +92,36 @@ export function startRoom({ effect, moveTokens, shake, warmMedia }) {
   let aim;
   let unlocking;
 
-  async function releaseTongue(items) {
-    const epoch = sceneEpoch;
-    const selected = items[0];
-    const held = toadGrapple(selected);
-    if (!held?.id || !await OBR.scene.isReady() || await OBR.player.getRole() !== "GM" || epoch !== sceneEpoch) return;
-    let released = false;
-    await OBR.scene.items.updateItems([selected.id], ([target]) => {
-      const grip = toadGrapple(target);
-      if (epoch !== sceneEpoch || !isToken(target) || grip?.id !== held.id) return;
-      target.locked = grip.wasLocked === true;
-      delete target.metadata[GRAPPLE];
-      released = true;
-    });
-    if (released) notice("Цель освобождена от языка жабы.");
-  }
-
-  void OBR.contextMenu.create({
-    id: "com.vadim.fx/release-toad-grapple",
-    icons: [{ icon, label: "Освободить от языка", filter: { max: 1, roles: ["GM"], every: [
-      { key: "type", value: "IMAGE" }, { key: ["metadata", GRAPPLE, "held"], value: true },
-    ] } }],
-    onClick: ({ items }) => {
-      void releaseTongue(items).catch(error => { log(error); notice("Не удалось освободить цель. Попробуйте ещё раз."); });
-    },
-  }).catch(log);
-
   async function applyTongue(job, epoch, caster, target, plan, at) {
     const { signal } = job.controller;
     await waitUntil(at, signal);
     if (signal.aborted || epoch !== sceneEpoch || !await OBR.scene.isReady() ||
         await OBR.player.getRole() !== "GM" || signal.aborted || epoch !== sceneEpoch) return;
     let applied = false;
-    await OBR.scene.items.updateItems([caster.id, target.id], items => {
-      const actor = items.find(item => item.id === caster.id);
-      const victim = items.find(item => item.id === target.id);
-      if (signal.aborted || epoch !== sceneEpoch || !isToken(actor) || !isToken(victim) ||
-          !sameTransform(actor, caster) || !sameTransform(victim, target) || toadGrapple(victim)?.held) return;
-      if (plan.travel > .01) victim.position = { x: target.position.x + plan.offset.x, y: target.position.y + plan.offset.y };
-      victim.metadata[GRAPPLE] = { id: job.id, held: true, wasLocked: victim.locked === true };
-      victim.locked = true;
-      applied = true;
-    });
+    try {
+      await OBR.scene.items.updateItems([caster.id, target.id], items => {
+        const actor = items.find(item => item.id === caster.id);
+        const victim = items.find(item => item.id === target.id);
+        if (signal.aborted || epoch !== sceneEpoch || !isToken(actor) || !isToken(victim) ||
+            !sameTransform(actor, caster) || !sameTransform(victim, target)) return;
+        // Только подтягивание — без блокировки токена.
+        if (plan.travel > .01) {
+          victim.position = { x: target.position.x + plan.offset.x, y: target.position.y + plan.offset.y };
+        }
+        applied = true;
+      });
+    } catch (error) {
+      log(error);
+    }
+    try {
+      await clearAim(true);
+      await OBR.player.deselect();
+      const activeTool = await OBR.tool.getActiveTool();
+      if (activeTool === TOOL) await OBR.tool.activateTool(MOVE);
+    } catch (error) { log(error); }
     if (!signal.aborted && epoch === sceneEpoch) notice(applied ?
-      (plan.travel > .01 ? "Жаба притянула и удерживает цель." : "Жаба удерживает цель рядом.") :
-      "Захват сорвался. Жаба или цель уже сместилась, исчезла или находится в захвате.");
+      (plan.travel > .01 ? "Жаба притянула цель." : "Цель уже рядом с жабой.") :
+      "Подтягивание сорвалось. Жаба или цель уже сместилась или исчезла.");
   }
 
   function tryAudio() {
@@ -181,10 +166,6 @@ export function startRoom({ effect, moveTokens, shake, warmMedia }) {
     if (!isVisible(caster, gm) || !isVisible(target, gm)) return;
     const [a, b] = await Promise.all([boundsOf(data.from), boundsOf(data.to)]);
     const tonguePlan = kind === "toadTongue" ? planTongue(a, b, dpi) : null;
-    if (tonguePlan && here && toadGrapple(target)?.held) {
-      notice("Цель уже удерживается языком.");
-      return;
-    }
     let victims = data.from === data.to ? [] : [target];
     let centers = [b.center];
     if (kind === "hadar" || kind === "bless") {
@@ -194,7 +175,8 @@ export function startRoom({ effect, moveTokens, shake, warmMedia }) {
       const positions = await Promise.allSettled(targets.map(t => boundsOf(t.id)));
       const matched = targets.flatMap((t, i) => {
         const center = positions[i]?.value?.center;
-        if (!center || (kind === "hadar" && Math.hypot(center.x - a.center.x, center.y - a.center.y) > dpi * 2.5)) return [];
+        // Hands of Hadar: ~2 клетки вокруг токена (радиус с запасом на размер токенов).
+        if (!center || (kind === "hadar" && Math.hypot(center.x - a.center.x, center.y - a.center.y) > dpi * 3.6)) return [];
         return [{ t, center }];
       });
       victims = kind === "hadar" ? matched.map(({ t }) => t) : [];

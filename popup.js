@@ -1,6 +1,6 @@
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { allowedAttack, AUDIO, pref, savePref } from "./catalog.js?v=11.2.0";
-import { audio, audioReady, play, preload, stopAllSounds, stopSound } from "./sound.js?v=11.2.0";
+import { allowedAttack, AUDIO, pref, savePref } from "./catalog.js?v=11.2.2";
+import { audio, audioReady, play, preload, stopAllSounds, stopSound } from "./sound.js?v=11.2.2";
 
 const status = document.getElementById("audio-status");
 document.getElementById("on").onclick = async () => {
