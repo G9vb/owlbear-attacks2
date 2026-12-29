@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><style>body{margin:0;padding:6px;background:transparent;font:13px system-ui}
 div{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}button{flex:1 1 30%;padding:8px 2px;border:0;border-radius:6px;background:#3a3f55;color:#fff;cursor:pointer;font:inherit}
 .on{background:#c9972f;color:#111}#tabs button{flex-basis:22%}#acts button{background:#59618a}</style>
-<div id="tabs"></div><div id="acts"></div>
+<div id="tabs"></div><div id="power"></div><div id="acts"></div>
 <script type="module">
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 const HEROES = {
@@ -13,6 +13,16 @@ const HEROES = {
 const ELEMENTS = [["orb_acid", "Кислота"], ["orb_cold", "Холод"], ["orb_fire", "Огонь"], ["orb_lightning", "Молния"], ["orb_poison", "Яд"], ["orb_thunder", "Гром"]];
 const $ = id => document.getElementById(id);
 const make = (text, onclick) => { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; return b; };
+const LEVELS = { normal: "Обычный", heavy: "Сильный", crit: "Крит" };
+let power = "normal"; // каждый раз с обычного, чтобы крит не остался случайно
+function levels() {
+  $("power").replaceChildren(...Object.entries(LEVELS).map(([k, label]) => {
+    const b = make(label, () => { power = k; levels(); });
+    if (k === power) b.className = "on";
+    return b;
+  }));
+}
+levels();
 function show(hero) {
   localStorage.setItem("vadim-hero", hero);
   $("tabs").replaceChildren(...Object.keys(HEROES).map(n => {
@@ -23,7 +33,7 @@ function show(hero) {
   const use = kind => async () => {
     if (kind === "orb") return $("acts").replaceChildren(...ELEMENTS.map(([k, l]) => make(l, use(k))));
     const [from] = (await OBR.player.getSelection()) ?? [];
-    if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from }, { destination: "LOCAL" });
+    if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from, power }, { destination: "LOCAL" });
   };
   $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, use(kind))));
 }

@@ -2,7 +2,8 @@
 const PSFX = "https://raw.githubusercontent.com/JimHPerry/psfx/main/library/";
 let ctx, master;
 // Общая громкость: всё звучит мягче.
-const out = () => { if (!master) { master = audio().createGain(); master.gain.value = 0.7; const c = audio().createDynamicsCompressor(); master.connect(c); c.connect(audio().destination); } return master; };
+const volume = (name, fallback) => Number(localStorage.getItem("vadim-vol-" + name) ?? fallback);
+const out = () => { if (!master) { master = audio().createGain();  const c = audio().createDynamicsCompressor(); master.connect(c); c.connect(audio().destination); } master.gain.value = volume("master", 0.7); return master; };
 const cache = {};
 export const audio = () => (ctx ??= new AudioContext());
 const load = name => (cache[name] ??= fetch(name.includes("/") ? PSFX + name + ".ogg" : "./" + name)
@@ -12,7 +13,8 @@ async function sample(name, rate = 1, volume = 1, offset = 0, length) {
   const buffer = await load(name);
   const source = audio().createBufferSource(), gain = audio().createGain();
   source.buffer = buffer;
-  source.playbackRate.value = rate;
+  // Лёгкий разброс высоты, кроме ваших точно размеченных файлов.
+  source.playbackRate.value = name.endsWith(".mp3") ? rate : rate * (0.96 + Math.random() * 0.08);
   gain.gain.value = volume;
   source.connect(gain).connect(out());
   source.start(0, offset, length);
@@ -37,7 +39,33 @@ function tone(length, from, to, volume, type = "sine") {
 }
 const glint = () => { tone(0.45, 2600, 3300, 0.1); tone(0.45, 3900, 4400, 0.05); };
 const HIT = "impacts/slashing/v1/meleeattack-impacts-slashing-0";
-export function play(full) {
+function crack(length, frequency, gainValue) {
+  const c = audio(), buffer = c.createBuffer(1, Math.ceil(c.sampleRate * length), c.sampleRate);
+  buffer.getChannelData(0).forEach((_, i, d) => { d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; });
+  const source = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+  source.buffer = buffer;
+  filter.type = "bandpass";
+  filter.frequency.value = frequency;
+  gain.gain.value = gainValue;
+  source.connect(filter).connect(gain).connect(out());
+  source.start();
+}
+// Слои удара поверх основного звука: саб-бас, щелчок, осколки.
+function layers(power) {
+  const v = volume("impact", 1) * { normal: 0.35, heavy: 0.75, crit: 1.1 }[power];
+  if (!v) return;
+  tone(power === "crit" ? 1.3 : 0.6, 85, 26, v);
+  crack(0.09, 2600, v * 0.9);
+  if (power === "normal") return;
+  for (let i = 0; i < (power === "crit" ? 9 : 4); i++)
+    setTimeout(() => crack(0.07, 600 + Math.random() * 3000, v * 0.35), 90 + i * 55 + Math.random() * 40);
+  if (power === "crit") setTimeout(() => tone(1.1, 55, 22, v * 0.8), 140);
+}
+const MOMENT = { sword: 1700, mace: 1450, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, whisper: 500 };
+export function play(full, power = "normal") {
+  out().gain.value = volume("master", 0.7);
+  const moment = MOMENT[full.split("_")[0]];
+  if (moment) setTimeout(() => layers(power), moment);
   const [kind, element] = full.split("_");
   const at = (ms, f) => setTimeout(f, ms);
   if (kind === "sword") {

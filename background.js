@@ -1,5 +1,31 @@
 import OBR, { buildImage, buildCurve, buildEffect } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 import { audio, play, preload } from "./sound.js";
+import { STYLES, SKSL } from "./impact.js";
+
+// Уровни удара: размер, стоп-кадр (мс), тряска камеры (пиксели экрана), отброс.
+const POWER = { normal: { size: 1, stop: 40, shake: 4, push: 0.8 }, heavy: { size: 1.45, stop: 100, shake: 11, push: 1.2 },
+  crit: { size: 2, stop: 190, shake: 22, push: 1.7 } };
+const SCHOOL = { sword: "steel", mace: "steel", bow: "steel", fire: "fire", orb_fire: "fire", orb_lightning: "lightning",
+  orb_cold: "ice", orb_acid: "nature", orb_poison: "nature", mark: "nature", orb_thunder: "arcane", charm: "arcane",
+  hadar: "necro", whisper: "necro" };
+// Стоп-кадр: время замирает в момент попадания.
+const warp = (t, hit, stop) => !hit || t < hit ? t : Math.max(hit, t - stop);
+let shaking = false;
+async function shake(strength) {
+  if (shaking || localStorage.getItem("vadim-shake") === "off") return;
+  shaking = true;
+  const home = await OBR.viewport.getPosition();
+  try {
+    for (let i = 0; i < 9; i++) {
+      const k = strength * (1 - i / 9);
+      await OBR.viewport.setPosition({ x: home.x + (Math.random() - 0.5) * 2 * k, y: home.y + (Math.random() - 0.5) * 2 * k });
+      await new Promise(r => setTimeout(r, 28));
+    }
+  } finally {
+    await OBR.viewport.setPosition(home);
+    shaking = false;
+  }
+}
 const PLAY = "com.vadim.fx/play", TOOL = "com.vadim.fx/tool", MODE = "com.vadim.fx/aim-mode";
 const path = name => new URL(name, location.href).pathname;
 // Заранее подгружаем анимации, чтобы первый удар не запаздывал.
@@ -67,7 +93,8 @@ function motion(kind, ms, dir, s, reach) {
 const moved = (o, dir, m) => polar(polar(o, dir, m.shift), dir + Math.PI / 2, m.side);
 const reachOf = (a, b, s) => Math.max(0, Math.hypot(b.x - a.x, b.y - a.y) - s * 0.9);
 
-async function effect(kind, a, b, s, dpi, around, element) {
+async function effect(kind, a, b, s, dpi, around, element, power) {
+  const level = POWER[power] ?? POWER.normal;
   const home = a, reach = reachOf(home, b, s);
   const here = ms => moved(home, Math.atan2(b.y - home.y, b.x - home.x), motion(kind, ms, 0, s, reach).a);
   const dir = Math.atan2(b.y - a.y, b.x - a.x), dist = Math.hypot(b.x - a.x, b.y - a.y);
@@ -243,7 +270,7 @@ async function effect(kind, a, b, s, dpi, around, element) {
         place(it, victim, sq(s * (1.2 + 1.6 * ease(part(ms, at, at + 240))), 256), undefined, 0.2));
     }
     // Чёрно-белый «кадр удара», как в аниме.
-    if (localStorage.getItem("vadim-flash") !== "off") {
+    if (power !== "normal" && localStorage.getItem("vadim-flash") !== "off") {
       const screen = (mode, alpha) => () => buildEffect().effectType("VIEWPORT")
         .sksl(`half4 main(float2 p) { return half4(0.0, 0.0, 0.0, ${alpha}); }`)
         .blendMode(mode).layer("POINTER").disableHit(true).locked(true).build();
@@ -251,11 +278,24 @@ async function effect(kind, a, b, s, dpi, around, element) {
       sprite(at, at + 90, screen("OVERLAY", "0.6"), () => {});
     }
   }
+  // Многослойный удар на GPU в стиле школы урона.
+  const [style, ...color] = STYLES[SCHOOL[element ? "orb_" + element : kind] ?? "holy"];
+  const burst = (spot, from, length, width) => sprite(from, from + length, () => buildEffect().effectType("STANDALONE")
+      .width(width).height(width).position({ x: spot.x - width / 2, y: spot.y - width / 2 }).sksl(SKSL)
+      .uniforms([{ name: "t", value: 0.03 }, { name: "half_", value: width / 2 }, { name: "style", value: style },
+        { name: "power", value: 1 }, { name: "color", value: { x: color[0], y: color[1], z: color[2] } }])
+      .layer("POINTER").locked(true).disableHit(true).build(),
+    (it, ms) => { it.uniforms[0].value = Math.max(0.03, part(ms, from, from + length)); });
+  const moment = HIT[kind] ?? 500, strong = power === "crit";
+  for (const spot of kind === "hadar" || kind === "bless" ? around : [b]) {
+    burst(spot, moment, strong ? 900 : 650, s * 3.2 * level.size);
+    if (strong) burst(spot, moment + 140, 800, s * 9);
+  }
   try {
     const start = performance.now();
     let ms = 0;
     while (ms < END[kind]) {
-      ms = performance.now() - start;
+      ms = warp(performance.now() - start, HIT[kind], level.stop);
       const born = sprites.filter(p => !p.id && ms >= p.from && ms < p.to);
       const made = born.map(p => { const it = p.make(); p.id = it.id; p.update(it, ms); return it; });
       if (made.length) await OBR.scene.local.addItems(made);
@@ -272,18 +312,19 @@ async function effect(kind, a, b, s, dpi, around, element) {
 }
 
 // Токены двигаются временно и сами возвращаются на место.
-async function moveTokens(kind, tokens, centers, s) {
+async function moveTokens(kind, tokens, centers, s, power) {
+  const level = POWER[power] ?? POWER.normal;
   const [update, stop] = await OBR.interaction.startItemInteraction(tokens);
   try {
     const start = performance.now(), reach = reachOf(centers[0], centers[1], s);
     let ms = 0;
     while (ms < Math.min(END[kind], 6000)) {
-      ms = performance.now() - start;
+      ms = warp(performance.now() - start, HIT[kind], level.stop);
       update(list => list.forEach((token, i) => {
         const to = centers[i || 1];
         const dir = Math.atan2(to.y - centers[0].y, to.x - centers[0].x);
         const m = motion(kind, ms, dir, s, reach), p = i ? m.b : m.a;
-        token.position = moved(tokens[i].position, dir, p);
+        token.position = moved(tokens[i].position, dir, i ? { ...p, shift: p.shift * level.push } : p);
         token.rotation = tokens[i].rotation + p.tilt;
         const k = 1 + 0.2 * (p.hop ?? 0);
         token.scale = { x: tokens[i].scale.x * k, y: tokens[i].scale.y * k };
@@ -297,7 +338,13 @@ async function moveTokens(kind, tokens, centers, s) {
 
 const boundsOf = id => OBR.scene.items.getItemBounds([id]);
 const characters = () => OBR.scene.items.getItems(i => i.type === "IMAGE" && ["CHARACTER", "MOUNT"].includes(i.layer));
-async function receive({ kind: full, from, to, by, more }) {
+let recent = "";
+async function receive({ kind: full, from, to, by, more, power = "normal" }) {
+  // Защита от двойного запуска.
+  const key = full + from + to;
+  if (key === recent) return;
+  recent = key;
+  setTimeout(() => { recent = ""; }, 400);
   const [kind, element] = full.split("_");
   const all = await characters();
   const caster = all.find(t => t.id === from), target = all.find(t => t.id === to);
@@ -323,13 +370,14 @@ async function receive({ kind: full, from, to, by, more }) {
   setTimeout(async () => {
     if (popupAt >= heard - 100) return;
     await audio().resume().catch(() => {});
-    if (audio().state === "running") play(kind);
+    if (audio().state === "running") play(full, power);
   }, 40);
   if (by === OBR.player.id) {
     const fallback = { x: a.center.x + 1, y: a.center.y };
-    moveTokens(kind, [caster, ...victims], [a.center, ...(centers.length ? centers : [fallback])], s).catch(console.error);
+    moveTokens(kind, [caster, ...victims], [a.center, ...(centers.length ? centers : [fallback])], s, power).catch(console.error);
   }
-  await effect(kind, a.center, b.center, s, dpi, centers, element);
+  if (HIT[kind]) setTimeout(() => shake((POWER[power] ?? POWER.normal).shake).catch(console.error), HIT[kind] + 40);
+  await effect(kind, a.center, b.center, s, dpi, centers, element, power);
 }
 
 async function tokenAt(point) {
@@ -409,6 +457,6 @@ OBR.onReady(async () => {
     id: "com.vadim.fx/menu",
     icons: [{ icon: path("icon.svg"), label: "Атаковать",
       filter: { max: 1, every: [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }] } }],
-    embed: { url: path("menu.html"), height: 140 }
+    embed: { url: path("menu.html"), height: 175 }
   });
 });
