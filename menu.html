@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;display:flex;gap:4px;padding:6px;background:transparent}
+button{flex:1;font:13px system-ui;padding:8px 2px;border:0;border-radius:6px;background:#4a4f6a;color:#fff;cursor:pointer}</style>
+<button data-k="sword">⚔ Меч</button><button data-k="bow">🏹 Лук</button><button data-k="fire">🔥 Огонь</button>
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+OBR.onReady(() => document.querySelectorAll("button").forEach(b => b.onclick = async () => {
+  const [from] = (await OBR.player.getSelection()) ?? [];
+  if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind: b.dataset.k, from }, { destination: "LOCAL" });
+}));
+</script>
