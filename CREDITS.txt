@@ -1,2 +1,6 @@
-Animations: JB2A (https://jb2a.com), CC BY-NC-SA 4.0
-Sounds: PSFX by Peri Eskell (loaded from GitHub, non-commercial); Kenney RPG Audio (CC0)
+Версия 11.0.0
+
+GPU-эффекты, движение и синтезированные звуковые слои созданы для этой сборки.
+17 локальных звуковых файлов перенесены из предоставленного архива v10.
+Исходный архив указывает PSFX by Peri Eskell (non-commercial) и Kenney RPG Audio (CC0).
+Текст CC0 из исходного архива находится в LICENSE. У ассетов сохраняются их исходные условия.

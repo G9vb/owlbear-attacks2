@@ -1,15 +1,21 @@
 {
- "name": "Атаки",
- "version": "10.0.0",
- "manifest_version": 1,
- "description": "Анимации атак со звуком",
- "icon": "/owlbear-attacks2/icon.svg",
- "background_url": "/owlbear-attacks2/background.html",
- "action": {
-  "title": "Атаки",
+  "name": "Атаки",
+  "version": "11.0.0",
+  "manifest_version": 1,
+  "description": "Кинематографичные атаки, заклинания и удары монстров со звуком",
   "icon": "/owlbear-attacks2/icon.svg",
-  "popover": "/owlbear-attacks2/index.html",
-  "width": 320,
-  "height": 380
- }
+  "background_url": "/owlbear-attacks2/background.html?v=11.0.0",
+  "action": {
+    "title": "Атаки",
+    "icon": "/owlbear-attacks2/icon.svg",
+    "popover": "/owlbear-attacks2/index.html?v=11.0.0",
+    "width": 408,
+    "height": 522
+  },
+  "permissions": [
+    {
+      "name": "autoplay",
+      "reason": "Воспроизведение боевых звуков для участников комнаты"
+    }
+  ]
 }

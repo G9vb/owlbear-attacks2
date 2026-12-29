@@ -1,47 +1,18 @@
-<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:6px;background:transparent;font:13px system-ui}
-div{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}button{flex:1 1 30%;padding:8px 2px;border:0;border-radius:6px;background:#3a3f55;color:#fff;cursor:pointer;font:inherit}
-.on{background:#c9972f;color:#111}#tabs button{flex-basis:22%}#acts button{background:#59618a}</style>
-<div id="tabs"></div><div id="power"></div><div id="acts"></div>
-<script type="module">
-import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-const HEROES = {
-  "Валентин": [["sword", "⚔ Меч"], ["surge", "⚡ Всплеск"], ["wind", "💨 Дыхание"]],
-  "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"], ["charm", "💗 Очарование"], ["orb", "🔮 Сфера"], ["whisper", "👂 Шёпот"]],
-  "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"], ["heal", "✨ Лечение"]],
-  "Люциан": [["heal", "✨ Лечение"], ["guide", "🌟 Снаряд"], ["mace", "🔨 Булава"], ["bless", "🙏 Bless"]]
-};
-const ELEMENTS = [["orb_acid", "Кислота"], ["orb_cold", "Холод"], ["orb_fire", "Огонь"], ["orb_lightning", "Молния"], ["orb_poison", "Яд"], ["orb_thunder", "Гром"]];
-const $ = id => document.getElementById(id);
-const make = (text, onclick) => { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; return b; };
-const LEVELS = { normal: "Обычный", heavy: "Сильный", crit: "Крит" };
-let power = "normal"; // каждый раз с обычного, чтобы крит не остался случайно
-function levels() {
-  $("power").replaceChildren(...Object.entries(LEVELS).map(([k, label]) => {
-    const b = make(label, () => { power = k; levels(); });
-    if (k === power) b.className = "on";
-    return b;
-  }));
-}
-levels();
-function show(hero) {
-  localStorage.setItem("vadim-hero", hero);
-  $("tabs").replaceChildren(...Object.keys(HEROES).map(n => {
-    const b = make(n, () => show(n));
-    if (n === hero) b.className = "on";
-    return b;
-  }));
-  const use = kind => async () => {
-    if (kind === "orb") return $("acts").replaceChildren(...ELEMENTS.map(([k, l]) => make(l, use(k))));
-    const [from] = (await OBR.player.getSelection()) ?? [];
-    if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from, power }, { destination: "LOCAL" });
-  };
-  $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, use(kind))));
-}
-OBR.onReady(async () => {
-  const [token] = await OBR.scene.items.getItems((await OBR.player.getSelection()) ?? []);
-  const name = (token?.text?.plainText || token?.name || "").toLowerCase();
-  const own = Object.keys(HEROES).find(n => name.includes(n.slice(0, 4).toLowerCase()));
-  const last = localStorage.getItem("vadim-hero");
-  show(own ?? (HEROES[last] ? last : "Валентин"));
-});
-</script>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Быстрая атака</title>
+  <link href="./ui.css" rel="stylesheet">
+  <script type="module" src="./menu.js"></script>
+</head>
+<body class="quick">
+  <main class="panel">
+    <div id="profiles" class="segments profiles" role="group" aria-label="Профиль"></div>
+    <div id="power" class="segments" role="group" aria-label="Сила удара"></div>
+    <div id="attacks" class="quick-attacks"></div>
+    <p id="menu-status" class="status" role="status">Подключение к сцене</p>
+  </main>
+</body>
+</html>
