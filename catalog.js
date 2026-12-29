@@ -13,9 +13,9 @@ export const MONSTERS = {
   "Магические": [["dragon", "Огненное дыхание"], ["hex", "Проклятие тени"]],
 };
 export const POWER = {
-  normal: { label: "Обычный", size: 1, stop: 40, shake: 4, push: .8 },
-  heavy: { label: "Сильный", size: 1.45, stop: 100, shake: 11, push: 1.2 },
-  crit: { label: "Крит", size: 2, stop: 190, shake: 22, push: 1.7 },
+  normal: { label: "Обычный", size: 1.08, stop: 55, shake: 6, push: .9 },
+  heavy: { label: "Сильный", size: 1.55, stop: 130, shake: 15, push: 1.35 },
+  crit: { label: "Крит", size: 2.15, stop: 240, shake: 28, push: 1.9 },
 };
 
 // Each contact marker is shared by the scene, the token motion and the audio.
@@ -46,7 +46,7 @@ export const AUDIO = "com.vadim.fx/audio-v11.1";
 
 export function urlFor(name) {
   const url = new URL(name, import.meta.url);
-  url.searchParams.set("v", "11.2.2");
+  url.searchParams.set("v", "11.2.3");
   return url;
 }
 

@@ -1,7 +1,7 @@
 import OBR, { buildImage, buildCurve } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { END, HIT, POWER, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.2";
-import { startRoom } from "./room.js?v=11.2.2";
-import { pullPosition, tonguePaths } from "./toad.js?v=11.2.2";
+import { END, HIT, POWER, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.3";
+import { startRoom } from "./room.js?v=11.2.3";
+import { pullPosition, tonguePaths } from "./toad.js?v=11.2.3";
 
 // Стоп-кадр: время замирает в момент попадания.
 const warp = (t, hit, stop) => !hit || t < hit ? t : Math.max(hit, t - stop);
@@ -14,13 +14,18 @@ async function shake(strength, signal) {
   let home, last;
   try {
     home = await OBR.viewport.getPosition();
-    for (let i = 0; i < 6 && !signal.aborted; i++) {
+    // Больше кадров и амплитуда — удар ощущается сильнее на heavy/crit.
+    const steps = strength >= 18 ? 10 : strength >= 9 ? 8 : 6;
+    for (let i = 0; i < steps && !signal.aborted; i++) {
       if (last && !close(await OBR.viewport.getPosition(), last)) return;
-      const k = strength * .64 * (1 - i / 6);
-      const offset = { x: home.x + Math.cos(i * 2.8) * k, y: home.y + Math.sin(i * 1.9) * k * .54 };
+      const k = strength * .78 * (1 - i / steps);
+      const offset = {
+        x: home.x + Math.cos(i * 2.6 + .4) * k,
+        y: home.y + Math.sin(i * 1.85 + .2) * k * .58,
+      };
       await OBR.viewport.setPosition(offset);
       last = offset;
-      await wait(24);
+      await wait(22);
     }
   } finally {
     shaking = false;
@@ -118,28 +123,83 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
   const sprites = [];
   // Предмет живёт с from до to; update задаёт его положение.
   const sprite = (from, to, make, update, fixed = false) => sprites.push({ from, to, make, update, fixed });
-  const hitSize = (size, normal, max) => Math.min(dpi * max * 1.15, size * normal * 1.25 * Math.sqrt(level.size));
+  const hitSize = (size, normal, max) => Math.min(dpi * max * 1.2, size * normal * 1.35 * Math.sqrt(level.size));
   const burst = (name, at, location, size, angle = dir) => {
     const [width, duration] = impactMedia[name];
     sprite(at, at + duration, () => center("impact-" + name, width),
       it => place(it, location, sq(size, width), undefined, angle), true);
   };
+  const glint = (from, at, size = .73) => sprite(from, from + 280, () => png("glint"), (it, ms) => {
+    const g = part(ms, from, from + 280);
+    place(it, at, sq(s * size * 1.15 * Math.sin(Math.PI * g), 256), undefined, g * 1.8);
+  });
+  // Слоёный импакт: основной + эхо + glint.
+  const impact = (name, at, location, size, angle = dir) => {
+    burst(name, at, location, size, angle);
+    burst(name, at + 95, polar(location, angle + .4, size * .1), size * .58, angle + .45);
+    glint(at + 15, location, .95);
+  };
+  // Кольцо + расширяющаяся дуга на heavy/crit.
+  const shockwave = (at, location, size, ring = "gold") => {
+    if (power === "normal") return;
+    const ringFrom = at + 20, ringTo = at + (power === "crit" ? 600 : 440);
+    const file = ring === "thunder" ? "ring_thunder" : "ring_gold";
+    sprite(ringFrom, ringTo, () => png(file), (it, ms) => {
+      const p = part(ms, ringFrom, ringTo);
+      const grow = size * (.9 + 2.5 * ease(p)) * (power === "crit" ? 1.35 : 1.1);
+      place(it, location, sq(grow, 256), undefined, ms / 160);
+    });
+    const stroke = ring === "thunder" ? "#9ad0ff" : "#ffe6a0";
+    sprite(at, at + 400, () => curve(stroke, 0), (it, ms) => {
+      const p = part(ms, at, at + 400);
+      const r = size * (.35 + 2.0 * ease(p));
+      const pts = [];
+      for (let i = 0; i <= 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        pts.push({ x: location.x + Math.cos(a) * r, y: location.y + Math.sin(a) * r });
+      }
+      it.points = pts;
+      it.closed = true;
+      it.style.strokeWidth = Math.max(2, dpi * .028 * (1 - p));
+      it.style.strokeOpacity = .8 * (1 - p) ** 1.15;
+    });
+  };
   const projectile = (name, w, h, from, to, path, size, angle, stretch = 1) => {
     sprite(from, to, () => item(name + "-flight.webm", "video/webm", w, h, { x: .69 * w, y: h / 2 }),
-      (it, ms) => place(it, path(ms), sq(size * stretch, w), sq(size, w), angle));
+      (it, ms) => {
+        const p = part(ms, from, to);
+        const pulse = 1 + .2 * Math.sin(Math.PI * p);
+        place(it, path(ms), sq(size * stretch * pulse, w), sq(size * pulse, w), angle);
+      });
   };
-  const spray = at => sprite(HIT[kind], HIT[kind] + 1100, () => png("blood"), (it, ms) => {
-    const t = ms - HIT[kind], size = Math.min(dpi * 1.1, s * 1.05) * ease(t / 135) * (1 - part(t, 510, 1100));
-    place(it, polar(at, dir, s * 0.25 * ease(t / 300)), sq(size, 256), undefined, dir);
-  });
-  const glint = (from, at, size = .73) => sprite(from, from + 260, () => png("glint"), (it, ms) => {
-    const g = part(ms, from, from + 260);
-    place(it, at, sq(s * size * Math.sin(Math.PI * g), 256), undefined, g * 1.5);
-  });
+  const trail = (from, to, path, color, width = 1) => {
+    sprite(from, to + 140, () => curve(color, .45), (it, ms) => {
+      const t0 = Math.max(from, ms - 150);
+      const t1 = Math.max(from, ms - 75);
+      const t2 = Math.min(Math.max(from, ms), to);
+      it.points = [path(t0), path(t1), path(t2)];
+      it.style.strokeWidth = Math.max(1.4, dpi * .016 * width);
+      it.style.strokeOpacity = .6 * (1 - part(ms, to, to + 140));
+    });
+  };
+  const spray = at => {
+    const hitAt = HIT[kind] ?? 0;
+    for (let i = 0; i < 3; i++) {
+      const ang = dir + (i - 1) * .55;
+      sprite(hitAt + i * 40, hitAt + 1200, () => png("blood"), (it, ms) => {
+        const t = ms - hitAt - i * 40;
+        const size = Math.min(dpi * 1.35, s * 1.35) * ease(t / 120) * (1 - part(t, 480, 1200)) * (1 - i * .12);
+        place(it, polar(at, ang, s * (0.2 + .35 * ease(t / 280))), sq(size, 256), undefined, ang);
+      });
+    }
+  };
   if (kind === "sword") {
-    sprite(0, 2400, () => video("slash", 800, 600), (it, ms) => place(it, here(ms), actorSize / dpi * 1.15, undefined, dir));
+    sprite(0, 2400, () => video("slash", 800, 600), (it, ms) => place(it, here(ms), actorSize / dpi * 1.25, undefined, dir));
     glint(1420, polar(here(1420), dir - 1.4, actorSize));
-    burst("steel", HIT.sword, polar(b, dir + Math.PI, s * .29), hitSize(s, 2.4, 3.3));
+    const land = polar(b, dir + Math.PI, s * .29);
+    impact("steel", HIT.sword, land, hitSize(s, 2.6, 3.5));
+    shockwave(HIT.sword, land, hitSize(s, 2.2, 3.0));
+    if (power !== "normal") spray(b);
   } else if (kind === "bow") {
     const rel = RELEASE.bow, hit = HIT.bow;
     const bowAt = ms => polar(here(ms), dir, Math.min(actorSize * .46, dist * .29));
@@ -179,26 +239,30 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
       place(it, arrowAt(ms), sq(size, 320), undefined, arrowAngle(ms));
     });
     sprite(rel + 22, hit, () => curve("#e8dbc8"), (it, ms) => {
-      it.style.strokeWidth = Math.max(1, dpi * .011);
-      it.style.strokeOpacity = .42;
-      it.points = [arrowAt(Math.max(rel, ms - 62)), arrowAt(Math.max(rel, ms - 30)), arrowAt(ms)];
+      it.style.strokeWidth = Math.max(1.4, dpi * .016);
+      it.style.strokeOpacity = .55;
+      it.points = [arrowAt(Math.max(rel, ms - 70)), arrowAt(Math.max(rel, ms - 35)), arrowAt(ms)];
     });
-    burst("steel", hit, land, hitSize(s, 1.8, 2.6));
+    impact("steel", hit, land, hitSize(s, 2.1, 2.9));
+    shockwave(hit, land, hitSize(s, 1.7, 2.4));
   } else if (kind === "fire") {
     const rel = RELEASE.fire, hit = HIT.fire;
     const hand = ms => polar(here(ms), dir - .85, actorSize * .64);
     const launch = hand(rel), land = polar(b, dir + Math.PI, Math.min(s * .19, dist * .12));
     const aim = Math.atan2(land.y - launch.y, land.x - launch.x);
+    const path = ms => mix(launch, land, part(ms, rel, hit) ** 1.25);
     sprite(0, rel, () => center("charge", 800), (it, ms) => {
-      const size = actorSize * (.31 + .69 * ease(part(ms, 0, rel - 150))) * (1 + .035 * Math.sin(ms / 70));
+      const size = actorSize * (.38 + .82 * ease(part(ms, 0, rel - 150))) * (1 + .05 * Math.sin(ms / 70));
       place(it, hand(ms), sq(size, 800), undefined, ms / 250);
     });
-    projectile("flame", 448, 224, rel, hit, ms => mix(launch, land, part(ms, rel, hit) ** 1.25),
-      Math.min(dpi * 4.2, actorSize * 3.4), aim, 1.35);
-    burst("flame", hit, land, hitSize(s, 3.4, 4.6), aim);
+    trail(rel, hit, path, "#ff6a2a", 1.6);
+    trail(rel, hit, path, "#ffd27a", .7);
+    projectile("flame", 448, 224, rel, hit, path, Math.min(dpi * 4.4, actorSize * 3.5), aim, 1.4);
+    impact("flame", hit, land, hitSize(s, 3.6, 4.8), aim);
+    shockwave(hit, land, hitSize(s, 2.8, 3.8), "thunder");
   } else if (kind === "hadar") {
     const under = (name, w) => () => { const it = center(name, w); it.layer = "DRAWING"; return it; };
-    const diameter = Math.min(dpi * 7.7, Math.max(dpi * 6.5, actorSize * 6.65));
+    const diameter = Math.min(dpi * 8.2, Math.max(dpi * 7.0, actorSize * 7.1));
     sprite(0, END.hadar - 150, under("dark", 600), (it, ms) => {
       const size = diameter * (.18 + .72 * ease(ms / 2600)) * (1 - part(ms, 5300, 6000));
       place(it, a, sq(size, 600), undefined, ms / 1500);
@@ -206,6 +270,7 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
     sprite(2700, END.hadar, under("hadar", 500), (it, ms) =>
       place(it, a, sq(diameter * (.31 + .69 * ease(part(ms, 2700, HIT.hadar))) *
         (1 - part(ms, END.hadar - 900, END.hadar) ** 2), 500), undefined, -part(ms, END.hadar - 900, END.hadar)));
+    shockwave(HIT.hadar, a, diameter * .55, "thunder");
     around.forEach(spray);
   } else if (kind === "orb") {
     const rel = RELEASE.orb, hit = HIT.orb, hand = polar(here(rel), dir - .95, actorSize * .68);
@@ -233,28 +298,38 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
     } else if (element === "cold") {
       sprite(rel - 100, hit + 580, long("frost", 1280, 320), along, true);
     } else if (element === "fire") {
-      projectile("flame", 448, 224, rel, hit, at, Math.min(dpi * 3.6, actorSize * 2.8), aim, 1.25);
-      burst("flame", hit, land, hitSize(s, 3.1, 4.2), aim);
+      trail(rel, hit, at, "#ff6a2a", 1.4);
+      projectile("flame", 448, 224, rel, hit, at, Math.min(dpi * 3.8, actorSize * 3.0), aim, 1.3);
+      impact("flame", hit, land, hitSize(s, 3.3, 4.4), aim);
+      shockwave(hit, land, hitSize(s, 2.6, 3.5), "thunder");
     } else if (element === "acid") {
-      sprite(hit, hit + 590, () => center("splash", 400), it => place(it, land, sq(hitSize(s, 1.85, 2.5), 400), undefined, aim), true);
+      sprite(hit, hit + 590, () => center("splash", 400), it => place(it, land, sq(hitSize(s, 2.2, 3.0), 400), undefined, aim), true);
+      shockwave(hit, land, hitSize(s, 1.8, 2.5));
     } else if (element === "poison") {
-      burst("venom", hit, land, hitSize(s, 2.25, 3.2), aim);
+      impact("venom", hit, land, hitSize(s, 2.5, 3.5), aim);
+      shockwave(hit, land, hitSize(s, 2.0, 2.8));
     } else {
-      burst("thunder", hit, land, hitSize(s, 2.95, 3.9), aim);
+      impact("thunder", hit, land, hitSize(s, 3.2, 4.2), aim);
+      shockwave(hit, land, hitSize(s, 2.6, 3.6), "thunder");
     }
   } else if (kind === "guide") {
     const rel = RELEASE.guide, hit = HIT.guide;
     const hand = ms => polar(here(ms), dir - .65, actorSize * .58);
     const launch = hand(rel), land = polar(b, dir + Math.PI, Math.min(s * .2, dist * .13));
     const aim = Math.atan2(land.y - launch.y, land.x - launch.x);
+    const path = ms => mix(launch, land, part(ms, rel, hit) ** 1.20);
     sprite(260, rel, () => png("glint"), (it, ms) =>
-      place(it, hand(ms), sq(actorSize * (.2 + .42 * ease(part(ms, 260, rel))), 256), undefined, ms / 290));
-    projectile("radiant", 384, 192, rel, hit, ms => mix(launch, land, part(ms, rel, hit) ** 1.20),
-      Math.min(dpi * 2.35, actorSize * 1.9), aim, 1.16);
-    burst("radiant", hit, land, hitSize(s, 2.13, 3.1), aim);
+      place(it, hand(ms), sq(actorSize * (.25 + .5 * ease(part(ms, 260, rel))), 256), undefined, ms / 290));
+    trail(rel, hit, path, "#ffe9a0", 1.3);
+    trail(rel, hit, path, "#fff8d6", .55);
+    projectile("radiant", 384, 192, rel, hit, path, Math.min(dpi * 3.1, actorSize * 2.5), aim, 1.25);
+    impact("radiant", hit, land, hitSize(s, 2.6, 3.6), aim);
+    shockwave(hit, land, hitSize(s, 2.1, 3.0));
   } else if (kind === "mace") {
-    sprite(0, END.mace, () => video("mace", 800, 600), (it, ms) => place(it, here(ms), actorSize / dpi * 1.15, undefined, dir));
-    burst("dust", HIT.mace, polar(b, dir, s * .06), hitSize(s, 2.14, 3.04));
+    sprite(0, END.mace, () => video("mace", 800, 600), (it, ms) => place(it, here(ms), actorSize / dpi * 1.25, undefined, dir));
+    const land = polar(b, dir, s * .06);
+    impact("dust", HIT.mace, land, hitSize(s, 2.5, 3.4));
+    shockwave(HIT.mace, land, hitSize(s, 2.1, 3.0));
   } else if (kind === "goblin" || kind === "zombie") {
     const hit = HIT[kind];
     for (const t of kind === "goblin" ? [185, 357, 563, 740, 955] : [345, 770, 1250]) {
@@ -271,10 +346,12 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
         place(it, polar(here(ms), dir - .9 + 1.8 * t, actorSize * .57),
           sq(actorSize * .9 * Math.sin(Math.PI * t), 256), undefined, dir + t);
       });
-      burst("steel", hit, polar(b, dir + Math.PI, s * .31), hitSize(s, 1.68, 2.5));
+      impact("steel", hit, polar(b, dir + Math.PI, s * .31), hitSize(s, 2.0, 2.9));
+      shockwave(hit, polar(b, dir + Math.PI, s * .31), hitSize(s, 1.6, 2.3));
     } else {
       spray(b);
-      burst("dust", hit, b, hitSize(s, 1.86, 2.7));
+      impact("dust", hit, b, hitSize(s, 2.2, 3.1));
+      shockwave(hit, b, hitSize(s, 1.8, 2.6));
     }
   } else if (kind === "toadBite") {
     const hit = HIT.toadBite, open = hit - 400;
@@ -282,7 +359,8 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
     const size = Math.min(dpi * 3.9, actorSize * 2.52);
     sprite(open, open + 860, () => item("toad-jaw.webm", "video/webm", 448, 320, { x: 347, y: 161 }),
       (it, ms) => place(it, mouth(ms), sq(size, 448), undefined, dir));
-    burst("wet", hit, mouth(hit), hitSize(s, 1.60, 2.15));
+    impact("wet", hit, mouth(hit), hitSize(s, 1.9, 2.5));
+    shockwave(hit, mouth(hit), hitSize(s, 1.5, 2.1));
   } else if (kind === "toadTongue") {
     const rel = RELEASE.toadTongue, hit = HIT.toadTongue;
     let tongueFrame, cached;
@@ -324,7 +402,9 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
         return polar(mix(hand, b, p), dir + Math.PI / 2, drift * s * p);
       }, width * (delay ? .76 : 1), dir, delay ? 1.28 : 1.54);
     }
-    burst("flame", hit, polar(b, dir, s * .09), hitSize(s, 3.2, 4.2));
+    const land = polar(b, dir, s * .09);
+    impact("flame", hit, land, hitSize(s, 3.6, 4.8));
+    shockwave(hit, land, hitSize(s, 2.8, 3.8), "thunder");
   } else if (kind === "hex") {
     const rel = RELEASE.hex, hit = HIT.hex;
     sprite(0, rel, () => center("dark", 600), (it, ms) => place(it, a, sq(actorSize * (.54 + 1.30 * ease(ms / rel)), 600)));
