@@ -1,63 +1,12 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Атаки</title>
-  <link href="./ui.css" rel="stylesheet">
-  <script type="module" src="./panel.js"></script>
-</head>
-<body>
-  <header class="top">
-    <div class="brand"><img src="./icon.svg" width="22" height="22" alt=""><h1>Атаки</h1></div>
-    <span class="scene-state" id="scene-state" role="status">Подключение</span>
-  </header>
-  <nav class="tabs" aria-label="Разделы" role="tablist">
-    <button id="tab-heroes" type="button" role="tab" aria-controls="heroes" data-tab="heroes" aria-selected="true">Персонажи</button>
-    <button id="tab-sound" type="button" role="tab" aria-controls="sound" data-tab="sound" aria-selected="false" tabindex="-1">Настройки</button>
-  </nav>
-  <main id="panels">
-    <section id="heroes" class="panel" role="tabpanel" aria-labelledby="tab-heroes">
-      <label class="field" for="hero-source">Атакующий<select id="hero-source" disabled></select></label>
-      <div class="field">
-        <span id="profiles-label">Профиль</span>
-        <div id="profiles" class="segments profiles" role="group" aria-labelledby="profiles-label"></div>
-      </div>
-      <label class="field" for="hero-attack">Атака<select id="hero-attack"></select></label>
-      <div class="field">
-        <span id="power-label">Сила удара</span>
-        <div id="power" class="segments" role="group" aria-labelledby="power-label"></div>
-      </div>
-      <button type="button" class="primary" id="hero-play" disabled>Выбрать цель на карте</button>
-      <p class="status" id="hero-status" role="status"></p>
-    </section>
-    <section id="sound" class="panel" role="tabpanel" aria-labelledby="tab-sound" hidden>
-      <button type="button" id="sound-test" class="secondary" disabled>Включить и проверить звук</button>
-      <p id="sound-state" class="status" role="status">Аудио запускается после взаимодействия с комнатой.</p>
-      <label class="field volume" for="master">
-        <span>Громкость<output id="master-value" for="master"></output></span>
-        <input type="range" id="master" min="0" max="1" step="0.05">
-      </label>
-      <label class="field volume" for="impact">
-        <span>Бас и удары<output id="impact-value" for="impact"></output></span>
-        <input type="range" id="impact" min="0" max="1.5" step="0.05">
-      </label>
-      <label class="toggle"><input type="checkbox" id="shake"><span>Тряска при попадании</span></label>
-      <label class="toggle"><input type="checkbox" id="flash"><span>Обесцвечивание сильного удара</span></label>
-    </section>
-  </main>
-  <template id="monsters-template">
-    <section id="monsters" class="panel" role="tabpanel" aria-labelledby="tab-monsters" hidden>
-      <label class="field" for="monster-source">Атакующий<select id="monster-source"></select></label>
-      <label class="field" for="monster-target">Цель<select id="monster-target"></select></label>
-      <div class="field">
-        <span id="monster-attack-label">Атака</span>
-        <div id="monster-groups" class="segments" role="group" aria-label="Категория атак"></div>
-        <div id="monster-attacks" class="attack-list" role="group" aria-labelledby="monster-attack-label"></div>
-      </div>
-      <button type="button" class="primary" id="monster-play" disabled>Воспроизвести</button>
-      <p id="monster-status" class="status" role="status"></p>
-    </section>
-  </template>
-</body>
-</html>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>
+body{margin:0;padding:12px;font:13px system-ui;color:#eee;background:#222533}
+button{background:#4a4f6a;color:#fff;border:0;border-radius:4px;padding:7px 10px;cursor:pointer}
+</style></head><body>
+<p>Выберите свой токен и нажмите «Атаковать». После выбора атаки кликните по цели на карте.</p>
+<button id="on">🔊 Включить и проверить звук</button>
+<p id="audio-status" role="status">Если в комнате тихо, включите звук здесь.</p>
+<p><label><input type="checkbox" id="flash"> Световой акцент сильного удара</label></p>
+<p>Общая громкость <input type="range" id="master" min="0" max="1" step="0.05"><br>
+Бас и удары <input type="range" id="impact" min="0" max="1.5" step="0.05"></p>
+<p><label><input type="checkbox" id="shake"> Тряска камеры</label></p>
+<script type="module" src="./popup.js?v=11.1.0"></script></body></html>

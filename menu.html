@@ -2,17 +2,14 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Быстрая атака</title>
-  <link href="./ui.css" rel="stylesheet">
-  <script type="module" src="./menu.js"></script>
+  <title>Атаковать</title>
+  <link rel="stylesheet" href="./token-menu.css?v=11.1.0">
+  <script type="module" src="./token-menu.js?v=11.1.0"></script>
 </head>
-<body class="quick">
-  <main class="panel">
-    <div id="profiles" class="segments profiles" role="group" aria-label="Профиль"></div>
-    <div id="power" class="segments" role="group" aria-label="Сила удара"></div>
-    <div id="attacks" class="quick-attacks"></div>
-    <p id="menu-status" class="status" role="status">Подключение к сцене</p>
-  </main>
+<body>
+  <div id="tabs" role="group" aria-label="Персонажи"></div>
+  <div id="power" role="group" aria-label="Сила удара"></div>
+  <div id="acts" role="group" aria-label="Атаки"></div>
+  <p id="status" role="status"></p>
 </body>
 </html>
