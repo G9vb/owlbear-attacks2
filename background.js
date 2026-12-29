@@ -3,7 +3,7 @@ import { audio, play, preload } from "./sound.js";
 const PLAY = "com.vadim.fx/play", TOOL = "com.vadim.fx/tool", MODE = "com.vadim.fx/aim-mode";
 const path = name => new URL(name, location.href).pathname;
 // Заранее подгружаем анимации, чтобы первый удар не запаздывал.
-["slash", "bolt", "charge", "hadar", "mark", "markloop", "heal"].forEach(n => fetch(n + ".webm").catch(() => {}));
+["slash", "bolt", "charge", "hadar", "mark", "markloop", "heal", "dark", "guide", "mace", "bless", "charm", "whisper", "wind", "surge"].forEach(n => fetch(n + ".webm").catch(() => {}));
 const local = new BroadcastChannel("vadim-fx");
 let popupAt = 0, aim = null, line = null, busy = false;
 local.onmessage = () => { popupAt = Date.now(); };
@@ -22,16 +22,18 @@ const video = (name, w, h) => item(name + ".webm", "video/webm", w, h, { x: 200,
 const curve = color => buildCurve().points([{ x: 0, y: 0 }, { x: 0, y: 0 }]).tension(0).closed(false)
   .strokeColor(color).strokeWidth(5).strokeOpacity(1).fillOpacity(0).layer("POINTER").locked(true).disableHit(true).build();
 
-const END = { sword: 2500, bow: 2500, fire: 2900, hadar: 1800, mark: 5000, heal: 2600 };
-const HIT = { sword: 1650, bow: 1380, fire: 1950, hadar: 350 };
-const RELEASE = { sword: 1400, bow: 1200, fire: 1350, hadar: 150 };
+// Миллисекунды подобраны по громкости звуковых файлов.
+const END = { sword: 2600, bow: 2400, fire: 2900, hadar: 5600, mark: 5000, heal: 2600,
+  orb: 2200, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500 };
+const HIT = { sword: 1700, bow: 1220, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500 };
+const RELEASE = { sword: 1450, bow: 1000, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100 };
 
 // Где и как стоят атакующий и цель в момент ms (сдвиг и наклон).
 function motion(kind, ms, dir, s) {
   const hit = HIT[kind] ?? 1e9, release = RELEASE[kind] ?? 1e9;
   const back = ease(part(ms, 0, 600)) * (1 - part(ms, release, release + 80));
   const lunge = part(ms, release, release + 120) * (1 - ease(part(ms, release + 250, release + 600)));
-  const forward = kind === "sword" ? 0.55 : kind === "fire" ? 0.3 : kind === "hadar" ? 0 : -0.12;
+  const forward = kind === "sword" || kind === "mace" ? 0.55 : ["fire", "orb", "guide"].includes(kind) ? 0.3 : kind === "bow" ? -0.12 : 0;
   const k = part(ms, hit, hit + 700), shock = ms < hit ? 0 : (1 - k) ** 2;
   return {
     a: { shift: s * (-0.22 * back + forward * lunge), tilt: -18 * back + (kind === "bow" ? -10 : 18) * lunge },
@@ -40,7 +42,7 @@ function motion(kind, ms, dir, s) {
   };
 }
 
-async function effect(kind, a, b, s, dpi, around) {
+async function effect(kind, a, b, s, dpi, around, element) {
   const dir = Math.atan2(b.y - a.y, b.x - a.x), dist = Math.hypot(b.x - a.x, b.y - a.y);
   const place = (it, at, x, y = x, angle = 0) => {
     it.position = at; it.scale = { x, y }; it.rotation = angle * 180 / Math.PI;
@@ -60,35 +62,62 @@ async function effect(kind, a, b, s, dpi, around) {
   });
   if (kind === "sword") {
     sprite(0, 2400, () => video("slash", 800, 600), it => place(it, a, s / dpi * 1.15, undefined, dir));
-    glint(1100, polar(a, dir - 1.4, s));
+    glint(1180, polar(a, dir - 1.4, s));
   } else if (kind === "bow") {
     const front = polar(a, dir, s * 0.55);
-    const nockAt = ms => polar(front, dir, -s * 0.1 - (ms < 1200 ? s * 0.6 * ease(part(ms, 100, 800)) : 0));
-    sprite(0, 1600, () => png("bow"), it => place(it, front, sq(s * 1.5, 256), undefined, dir));
-    sprite(0, 1600, () => curve("#fff3d0"), (it, ms) => {
+    const nockAt = ms => polar(front, dir, -s * 0.1 - (ms < RELEASE.bow ? s * 0.6 * ease(part(ms, 80, 700)) : 0));
+    sprite(0, 1400, () => png("bow"), it => place(it, front, sq(s * 1.5, 256), undefined, dir));
+    sprite(0, 1400, () => curve("#fff3d0"), (it, ms) => {
       it.points = [polar(front, dir - 2.05, s * 0.62), nockAt(ms), polar(front, dir + 2.05, s * 0.62)];
     });
     // Своя стрела: лежит на тетиве всё натяжение и летит ровно со звуком.
-    const arrowAt = ms => ms < 1200 ? polar(nockAt(ms), dir, s * 0.65) : mix(polar(front, dir, s * 0.5), b, part(ms, 1200, HIT.bow));
+    const arrowAt = ms => ms < RELEASE.bow ? polar(nockAt(ms), dir, s * 0.65) : mix(polar(front, dir, s * 0.5), b, part(ms, RELEASE.bow, HIT.bow));
     sprite(0, HIT.bow + 700, () => png("arrow"), (it, ms) => place(it, arrowAt(ms), sq(s * 1.35, 256), undefined, dir));
-    sprite(1200, HIT.bow + 120, () => curve("#fff3d0"), (it, ms) => {
+    sprite(RELEASE.bow, HIT.bow + 120, () => curve("#fff3d0"), (it, ms) => {
       it.points = [polar(arrowAt(ms), dir, -s * 1.6 * (1 - part(ms, HIT.bow, HIT.bow + 120))), arrowAt(ms)];
     });
-    glint(650, polar(front, dir, s * 0.4));
+    glint(720, polar(front, dir, s * 0.4));
     spray(b);
   } else if (kind === "fire") {
     const hand = polar(a, dir - 1.2, s * 0.75);
-    sprite(0, 1200, () => center("charge", 800), (it, ms) => {
+    sprite(0, 1550, () => center("charge", 800), (it, ms) => {
       const size = s * (0.5 + 2 * ease(part(ms, 0, 1000))) * (1 + 0.08 * Math.sin(ms / 45));
       place(it, hand, sq(size, 800), undefined, ms / 250);
     });
-    glint(940, hand);
-    sprite(1200, 2750, () => video("bolt", 1600, 400), it => place(it, a, dist / (6 * dpi), s / dpi * 1.9, dir));
+    glint(1250, hand);
+    sprite(1350, 2900, () => video("bolt", 1600, 400), it => place(it, a, dist / (6 * dpi), s / dpi * 1.9, dir));
   } else if (kind === "hadar") {
-    // Под токенами (слой DRAWING), резко расползается в стороны.
-    sprite(0, END.hadar, () => { const it = center("hadar", 500); it.layer = "DRAWING"; return it; },
-      (it, ms) => place(it, a, sq(s * (1 + 4.5 * ease(ms / 280)), 500)));
+    // Подготовка: под заклинателем сгущается тьма. Потом выползают щупальца.
+    const under = (name, w) => () => { const it = center(name, w); it.layer = "DRAWING"; return it; };
+    sprite(0, END.hadar - 300, under("dark", 600), (it, ms) => {
+      const size = s * (1 + 3.5 * ease(ms / 2600)) * (1 - part(ms, 4700, 5300));
+      place(it, a, sq(size, 600), undefined, ms / 1500);
+    });
+    for (const t of [300, 1000, 1800]) glint(t, polar(a, t, s * 0.8));
+    sprite(2700, END.hadar, under("hadar", 500), (it, ms) =>
+      place(it, a, sq(s * (1.5 + 4 * ease(part(ms, 2700, HIT.hadar))), 500)));
     around.forEach(spray);
+  } else if (kind === "orb") {
+    const hand = polar(a, dir - 1.2, s * 0.75);
+    const at = ms => ms < RELEASE.orb ? hand : mix(hand, b, part(ms, RELEASE.orb, HIT.orb));
+    for (let i = 5; i >= 0; i--) {
+      sprite(i * 30, HIT.orb + i * 30, () => png("orb_" + element), (it, ms) => {
+        const size = s * (0.3 + 0.9 * ease(part(ms, 0, 900))) * (1 - i * 0.12);
+        place(it, at(ms - i * 35), sq(size, 256), undefined, ms / 150);
+      });
+    }
+    glint(850, hand);
+    sprite(HIT.orb, END.orb, () => png("orb_" + element), (it, ms) =>
+      place(it, b, sq(s * 4 * ease(part(ms, HIT.orb, END.orb)) * (1 - part(ms, HIT.orb + 200, END.orb)), 256)));
+  } else if (kind === "guide") {
+    sprite(0, END.guide, () => video("guide", 1280, 320), it => place(it, a, dist / (4.8 * dpi), s / dpi * 2.4, dir));
+  } else if (kind === "mace") {
+    sprite(0, END.mace, () => video("mace", 800, 600), it => place(it, a, s / dpi * 1.15, undefined, dir));
+  } else if (["bless", "charm", "whisper", "wind", "surge"].includes(kind)) {
+    const width = { bless: 400, charm: 500, whisper: 400, wind: 400, surge: 400 }[kind];
+    for (const spot of kind === "bless" ? around : [b]) {
+      sprite(0, END[kind], () => center(kind, width), it => place(it, spot, sq(s * (kind === "charm" ? 3 : 2.4), width)));
+    }
   } else if (kind === "mark") {
     sprite(0, 1500, () => center("mark", 200), it => place(it, b, sq(s * 2, 200)));
     sprite(1400, END.mark, () => center("markloop", 200), (it, ms) => place(it, b, sq(s * 1.3 * (1 - part(ms, 4600, 5000)), 200)));
@@ -140,7 +169,7 @@ async function moveTokens(kind, tokens, centers, s) {
   try {
     const start = performance.now();
     let ms = 0;
-    while (ms < Math.min(END[kind], 2900)) {
+    while (ms < Math.min(END[kind], 5000)) {
       ms = performance.now() - start;
       update(list => list.forEach((token, i) => {
         const dir = Math.atan2(centers[i || 1].y - centers[0].y, centers[i || 1].x - centers[0].x);
@@ -157,7 +186,8 @@ async function moveTokens(kind, tokens, centers, s) {
 
 const boundsOf = id => OBR.scene.items.getItemBounds([id]);
 const characters = () => OBR.scene.items.getItems(i => i.type === "IMAGE" && ["CHARACTER", "MOUNT"].includes(i.layer));
-async function receive({ kind, from, to, by }) {
+async function receive({ kind: full, from, to, by, more }) {
+  const [kind, element] = full.split("_");
   const all = await characters();
   const caster = all.find(t => t.id === from), target = all.find(t => t.id === to);
   if (!caster || !target) return;
@@ -174,6 +204,10 @@ async function receive({ kind, from, to, by }) {
       if (Math.hypot(box.center.x - a.center.x, box.center.y - a.center.y) <= dpi * 2.5) { victims.push(t); centers.push(box.center); }
     }
   }
+  if (kind === "bless") {
+    victims = []; centers = [];
+    for (const id of more) centers.push((await boundsOf(id)).center);
+  }
   const heard = Date.now();
   setTimeout(async () => {
     if (popupAt >= heard - 100) return;
@@ -184,7 +218,7 @@ async function receive({ kind, from, to, by }) {
     const fallback = { x: a.center.x + 1, y: a.center.y };
     moveTokens(kind, [caster, ...victims], [a.center, ...(centers.length ? centers : [fallback])], s).catch(console.error);
   }
-  await effect(kind, a.center, b.center, s, dpi, centers);
+  await effect(kind, a.center, b.center, s, dpi, centers, element);
 }
 
 async function tokenAt(point) {
@@ -217,7 +251,16 @@ async function shoot(event) {
   if (!aim || busy) return;
   busy = true;
   const target = await tokenAt(event.pointerPosition);
-  if (target && (aim.kind === "heal" || target.id !== aim.from)) {
+  let ready = target && (["heal", "bless"].includes(aim.kind) || target.id !== aim.from);
+  if (ready && aim.kind === "bless") {
+    // До трёх целей; повторный щелчок по выбранной — наложить на меньшее число.
+    const more = (aim.more ??= []);
+    const again = more.includes(target.id);
+    if (!again) more.push(target.id);
+    ready = again || more.length === 3;
+    if (!ready) OBR.notification.show(`Выбрано ${more.length} из 3. Повторный щелчок по выбранному накладывает сразу.`);
+  }
+  if (ready) {
     const message = { ...aim, to: target.id, by: OBR.player.id };
     aim = null;
     await drawing;
@@ -242,7 +285,7 @@ OBR.onReady(async () => {
     onDeactivate: () => { aim = null; drawing.then(clearLine); }
   });
   OBR.broadcast.onMessage("com.vadim.fx/aim", async ({ data }) => {
-    if (data.kind === "hadar") {
+    if (["hadar", "wind", "surge"].includes(data.kind)) {
       await OBR.player.deselect();
       return OBR.broadcast.sendMessage(PLAY, { ...data, to: data.from, by: OBR.player.id }, { destination: "ALL" });
     }
@@ -255,6 +298,6 @@ OBR.onReady(async () => {
     id: "com.vadim.fx/menu",
     icons: [{ icon: path("icon.svg"), label: "Атаковать",
       filter: { max: 1, every: [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }] } }],
-    embed: { url: path("menu.html"), height: 100 }
+    embed: { url: path("menu.html"), height: 140 }
   });
 });

@@ -1,15 +1,16 @@
 <!doctype html><meta charset="utf-8"><style>body{margin:0;padding:6px;background:transparent;font:13px system-ui}
-div{display:flex;gap:4px;margin-bottom:6px}button{flex:1;padding:8px 2px;border:0;border-radius:6px;background:#3a3f55;color:#fff;cursor:pointer;font:inherit}
-.on{background:#c9972f;color:#111}#acts button{background:#59618a}</style>
+div{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}button{flex:1 1 30%;padding:8px 2px;border:0;border-radius:6px;background:#3a3f55;color:#fff;cursor:pointer;font:inherit}
+.on{background:#c9972f;color:#111}#tabs button{flex-basis:22%}#acts button{background:#59618a}</style>
 <div id="tabs"></div><div id="acts"></div>
 <script type="module">
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 const HEROES = {
-  "Валентин": [["sword", "⚔ Меч"]],
-  "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"]],
-  "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"]],
-  "Люциан": [["heal", "✨ Лечение"]]
+  "Валентин": [["sword", "⚔ Меч"], ["surge", "⚡ Всплеск"], ["wind", "💨 Дыхание"]],
+  "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"], ["charm", "💗 Очарование"], ["orb", "🔮 Сфера"], ["whisper", "👂 Шёпот"]],
+  "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"], ["heal", "✨ Лечение"]],
+  "Люциан": [["heal", "✨ Лечение"], ["guide", "🌟 Снаряд"], ["mace", "🔨 Булава"], ["bless", "🙏 Bless"]]
 };
+const ELEMENTS = [["orb_acid", "Кислота"], ["orb_cold", "Холод"], ["orb_fire", "Огонь"], ["orb_lightning", "Молния"], ["orb_poison", "Яд"], ["orb_thunder", "Гром"]];
 const $ = id => document.getElementById(id);
 const make = (text, onclick) => { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; return b; };
 function show(hero) {
@@ -19,10 +20,12 @@ function show(hero) {
     if (n === hero) b.className = "on";
     return b;
   }));
-  $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, async () => {
+  const use = kind => async () => {
+    if (kind === "orb") return $("acts").replaceChildren(...ELEMENTS.map(([k, l]) => make(l, use(k))));
     const [from] = (await OBR.player.getSelection()) ?? [];
     if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from }, { destination: "LOCAL" });
-  })));
+  };
+  $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, use(kind))));
 }
 OBR.onReady(async () => {
   const [token] = await OBR.scene.items.getItems((await OBR.player.getSelection()) ?? []);
