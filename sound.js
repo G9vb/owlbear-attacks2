@@ -1,4 +1,5 @@
-import { allowedAttack, END, HIT, pref, RELEASE, urlFor } from "./catalog.js?v=11.1.0";
+import { allowedAttack, END, HIT, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.0";
+import { PULL_START } from "./toad.js?v=11.2.0";
 
 let context, output, grain;
 const cache = new Map();
@@ -9,6 +10,13 @@ const originals = [
   "blunt.ogg", "whisper.ogg", "creak_1.ogg",
   "e_acid.ogg", "e_cold.ogg", "e_lightning.ogg", "e_poison.ogg", "e_thunder.ogg",
 ];
+const orbCues = {
+  acid:      { cue: -110, offset: .07, length: .65, level: 1.03, fade: .14 },
+  cold:      { cue: -425, offset: .09, length: .84, level: 1.11, fade: .19 },
+  lightning: { cue: -190, offset: .71, length: .66, level: .81, fade: .13 },
+  poison:    { cue: -365, offset: .35, length: .89, level: .90, fade: .21 },
+  thunder:   { cue: -50, offset: .19, length: .81, level: .89, fade: .23 },
+};
 const volume = (name, fallback, limit) => {
   const n = Number(pref("vol-" + name, fallback));
   return Number.isFinite(n) ? Math.min(limit, Math.max(0, n)) : fallback;
@@ -54,7 +62,7 @@ function tracked(job, source) {
   return source;
 }
 
-async function sample(job, name, rate = 1, amount = 1, offset = 0, length) {
+async function sample(job, name, rate = 1, amount = 1, offset = 0, length, fadeOut = 0) {
   const requested = performance.now();
   try {
     const buffer = await load(name);
@@ -69,6 +77,11 @@ async function sample(job, name, rate = 1, amount = 1, offset = 0, length) {
     source.buffer = buffer;
     source.playbackRate.value = playback;
     gain.gain.value = amount;
+    if (fadeOut > 0 && amount > 0) {
+      const end = c.currentTime + remaining / playback;
+      gain.gain.setValueAtTime(amount, Math.max(c.currentTime, end - fadeOut));
+      gain.gain.exponentialRampToValueAtTime(.001, end);
+    }
     source.connect(gain).connect(job.bus);
     source.start(0, offset + missed, remaining);
   } catch (error) {
@@ -167,7 +180,7 @@ export function play(full, power = "normal", startAt = Date.now(), id = crypto.r
   const at = (ms, run) => later(job, ms, run);
   const clip = (ms, ...args) => at(ms, () => { void sample(job, ...args); });
   job.cleanup = setTimeout(() => stopSound(id), Math.max(0, startAt - Date.now()) + END[kind] + 1800);
-  if (hit) at(hit, () => impact(job, power, hit));
+  if (hit && !["orb", "toadBite", "toadTongue"].includes(kind)) at(hit, () => impact(job, power, hit));
 
   switch (kind) {
     case "sword":
@@ -175,7 +188,9 @@ export function play(full, power = "normal", startAt = Date.now(), id = crypto.r
       at(1180, () => glint(job));
       break;
     case "bow":
-      clip(0, "bow.mp3", 1, 1.3);
+      clip(0, "bow.mp3", 1, 1.2, 0, 1.28, .05);
+      clip(release, "bow.mp3", 1, 1.3, 1.345, .29, .065);
+      clip(hit, "bow.mp3", 1, 1.2, 2.38, .62, .085);
       break;
     case "fire":
       clip(0, "fire.mp3", 1, 1.3, .35, 1.55);
@@ -187,17 +202,14 @@ export function play(full, power = "normal", startAt = Date.now(), id = crypto.r
       clip(0, "hadar.mp3", 1, 1.3, 1.05);
       break;
     case "orb":
-      at(850, () => glint(job));
       if (element === "fire") {
-        clip(0, "fire.mp3", 1, 1.2, .35, .9);
-        clip(1000, "fire.mp3", 1, 1.2, 2.05, .6);
-        clip(hit, "fire.mp3", 1, 1.3, 3.27);
+        clip(release - 430, "fire.mp3", 1, .71, .58, .39, .13);
+        clip(release, "fire.mp3", 1, .90, 2.05, .28, .07);
+        clip(hit, "fire.mp3", 1, 1.03, 3.27, .73, .18);
       } else {
-        clip(element === "lightning" || element === "cold" ? 850 : 1100, "e_" + element + ".ogg", 1, 1.3);
-        if (element === "lightning") {
-          for (let i = 0; i < 14; i++) at(i * 70, () => tone(job, .04, 1800 + Math.random() * 3000, 200, .12, "square"));
-        }
-        at(hit, () => tone(job, .5, 110, 30, .6));
+        const cue = orbCues[element];
+        clip(hit + cue.cue, "e_" + element + ".ogg", 1, cue.level, cue.offset, cue.length, cue.fade);
+        at(hit, () => tone(job, .20, 104, 35, volume("impact", 1, 1.5) * { normal: .19, heavy: .27, crit: .36 }[power]));
       }
       break;
     case "guide":
@@ -246,6 +258,29 @@ export function play(full, power = "normal", startAt = Date.now(), id = crypto.r
       for (const t of [290, 710, 1180]) at(t, () => crack(job, .38, 445, .31, .054));
       clip(release, "roar.ogg", .8, .49, .23, .45);
       clip(hit, "blunt.ogg", .73, 1.08, 0, .55);
+      break;
+    case "toadBite":
+      at(105, () => tone(job, .29, 73, 48, .18, "triangle"));
+      at(release, () => crack(job, .18, 440, .31, .085));
+      clip(hit, "blunt.ogg", .83, .75, 0, .25, .105);
+      at(hit, () => {
+        crack(job, .15, 1440, .49);
+        tone(job, .24, 126, 41, .41);
+      });
+      at(hit + 112, () => crack(job, .13, 617, .16, .028));
+      break;
+    case "toadTongue":
+      at(126, () => tone(job, .28, 80, 53, .16, "triangle"));
+      at(release, () => {
+        crack(job, .23, 1580, .36, .072);
+        tone(job, .21, 310, 128, .18, "triangle");
+      });
+      at(hit, () => {
+        crack(job, .13, 970, .47);
+        tone(job, .14, 168, 72, .33);
+      });
+      at(PULL_START, () => crack(job, .48, 286, .25, .055));
+      at(PULL_START + 430, () => crack(job, .21, 580, .17, .055));
       break;
     case "dragon":
       clip(140, "roar.ogg", .76, .63, .18, .75);

@@ -9,7 +9,7 @@ export const ELEMENTS = [
   ["orb_lightning", "Молния"], ["orb_poison", "Яд"], ["orb_thunder", "Гром"],
 ];
 export const MONSTERS = {
-  "Физические": [["goblin", "Гоблин"], ["zombie", "Зомби"]],
+  "Физические": [["goblin", "Гоблин"], ["zombie", "Зомби"], ["toadBite", "Жаба · укус"], ["toadTongue", "Жаба · язык"]],
   "Магические": [["dragon", "Огненное дыхание"], ["hex", "Проклятие тени"]],
 };
 export const POWER = {
@@ -18,19 +18,19 @@ export const POWER = {
   crit: { label: "Крит", size: 2, stop: 190, shake: 22, push: 1.7 },
 };
 
-// Original contact and release markers follow the recordings in v10.
+// Each contact marker is shared by the scene, the token motion and the audio.
 export const END = {
-  sword: 2600, bow: 3200, fire: 2900, hadar: 6200, mark: 5000, heal: 2600,
-  orb: 2200, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
-  goblin: 2340, zombie: 3150, dragon: 2410, hex: 2710,
+  sword: 2600, bow: 2490, fire: 2900, hadar: 6200, mark: 5000, heal: 2600,
+  orb: 2460, guide: 2470, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
+  goblin: 2340, zombie: 3150, dragon: 2410, hex: 2710, toadBite: 1610, toadTongue: 2050,
 };
 export const HIT = {
-  sword: 1700, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500,
-  goblin: 1200, zombie: 1650, dragon: 1210, hex: 1320,
+  sword: 1700, bow: 1670, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500,
+  goblin: 1200, zombie: 1650, dragon: 1210, hex: 1320, toadBite: 950, toadTongue: 660,
 };
 export const RELEASE = {
-  sword: 1450, bow: 1300, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100, wind: 460,
-  goblin: 735, zombie: 1270, dragon: 720, hex: 790,
+  sword: 1450, bow: 1340, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100, wind: 460,
+  goblin: 735, zombie: 1270, dragon: 720, hex: 790, toadBite: 550, toadTongue: 440,
 };
 export const isMonster = full => Object.values(MONSTERS).some(group => group.some(([id]) => id === full));
 export const allowedAttack = full => typeof full === "string" && full !== "orb" &&
@@ -46,7 +46,7 @@ export const AUDIO = "com.vadim.fx/audio-v11.1";
 
 export function urlFor(name) {
   const url = new URL(name, import.meta.url);
-  url.searchParams.set("v", "11.1.0");
+  url.searchParams.set("v", "11.2.0");
   return url;
 }
 

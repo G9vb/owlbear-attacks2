@@ -1,8 +1,9 @@
 import OBR, { buildCurve } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 import {
   acceptsSelf, AIM, allowedAttack, AUDIO, END, HIT, isMonster, isToken, MONSTER_PLAY, PLAY, POWER, selfCast, urlFor,
-} from "./catalog.js?v=11.1.0";
-import { audio, audioReady, play, preload, stopAllSounds, stopSound } from "./sound.js?v=11.1.0";
+} from "./catalog.js?v=11.2.0";
+import { audio, audioReady, play, preload, stopAllSounds, stopSound } from "./sound.js?v=11.2.0";
+import { GRAPPLE, PULL_END, planTongue, sameTransform, toadGrapple } from "./toad.js?v=11.2.0";
 
 const TOOL = "com.vadim.fx/tool";
 const MODE = "com.vadim.fx/aim-mode";
@@ -15,6 +16,19 @@ const isId = value => typeof value === "string" && value.length > 0 && value.len
 const isVisible = (item, gm) => isToken(item) && (gm || item.visible !== false);
 const scale = (bounds, dpi) => Math.min(dpi * 5, Math.max(dpi * .30, Math.max(bounds.width, bounds.height)));
 
+function waitUntil(at, signal) {
+  return new Promise(resolve => {
+    if (signal.aborted) { resolve(); return; }
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, Math.max(0, at - Date.now()));
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
 function registerMenu(monster = false) {
   const every = [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }];
   const filter = monster ? { max: 1, every, roles: ["GM"] } : { max: 1, every };
@@ -23,7 +37,7 @@ function registerMenu(monster = false) {
   return OBR.contextMenu.create({
     id: monster ? "com.vadim.fx/monsters-menu" : "com.vadim.fx/menu",
     icons: [{ icon, label, filter }],
-    embed: { url: url.pathname + url.search, height: monster ? 96 : 175 },
+    embed: { url: url.pathname + url.search, height: monster ? 127 : 175 },
   });
 }
 
@@ -65,7 +79,7 @@ function cancelOnScene(job) {
   void local(AUDIO, { type: "stop", id: job.id }).catch(log);
 }
 
-export function startRoom({ effect, moveTokens, shake }) {
+export function startRoom({ effect, moveTokens, shake, warmMedia }) {
   // The native right-click menu is registered independently of sound, the tool and scene readiness.
   void Promise.resolve(registerMenu()).catch(log);
   void Promise.resolve(registerMenu(true)).catch(log);
@@ -77,6 +91,53 @@ export function startRoom({ effect, moveTokens, shake }) {
   let order = 0;
   let aim;
   let unlocking;
+
+  async function releaseTongue(items) {
+    const epoch = sceneEpoch;
+    const selected = items[0];
+    const held = toadGrapple(selected);
+    if (!held?.id || !await OBR.scene.isReady() || await OBR.player.getRole() !== "GM" || epoch !== sceneEpoch) return;
+    let released = false;
+    await OBR.scene.items.updateItems([selected.id], ([target]) => {
+      const grip = toadGrapple(target);
+      if (epoch !== sceneEpoch || !isToken(target) || grip?.id !== held.id) return;
+      target.locked = grip.wasLocked === true;
+      delete target.metadata[GRAPPLE];
+      released = true;
+    });
+    if (released) notice("Цель освобождена от языка жабы.");
+  }
+
+  void OBR.contextMenu.create({
+    id: "com.vadim.fx/release-toad-grapple",
+    icons: [{ icon, label: "Освободить от языка", filter: { max: 1, roles: ["GM"], every: [
+      { key: "type", value: "IMAGE" }, { key: ["metadata", GRAPPLE, "held"], value: true },
+    ] } }],
+    onClick: ({ items }) => {
+      void releaseTongue(items).catch(error => { log(error); notice("Не удалось освободить цель. Попробуйте ещё раз."); });
+    },
+  }).catch(log);
+
+  async function applyTongue(job, epoch, caster, target, plan, at) {
+    const { signal } = job.controller;
+    await waitUntil(at, signal);
+    if (signal.aborted || epoch !== sceneEpoch || !await OBR.scene.isReady() ||
+        await OBR.player.getRole() !== "GM" || signal.aborted || epoch !== sceneEpoch) return;
+    let applied = false;
+    await OBR.scene.items.updateItems([caster.id, target.id], items => {
+      const actor = items.find(item => item.id === caster.id);
+      const victim = items.find(item => item.id === target.id);
+      if (signal.aborted || epoch !== sceneEpoch || !isToken(actor) || !isToken(victim) ||
+          !sameTransform(actor, caster) || !sameTransform(victim, target) || toadGrapple(victim)?.held) return;
+      if (plan.travel > .01) victim.position = { x: target.position.x + plan.offset.x, y: target.position.y + plan.offset.y };
+      victim.metadata[GRAPPLE] = { id: job.id, held: true, wasLocked: victim.locked === true };
+      victim.locked = true;
+      applied = true;
+    });
+    if (!signal.aborted && epoch === sceneEpoch) notice(applied ?
+      (plan.travel > .01 ? "Жаба притянула и удерживает цель." : "Жаба удерживает цель рядом.") :
+      "Захват сорвался. Жаба или цель уже сместилась, исчезла или находится в захвате.");
+  }
 
   function tryAudio() {
     if (audioReady()) return Promise.resolve(true);
@@ -119,6 +180,11 @@ export function startRoom({ effect, moveTokens, shake }) {
     const caster = all.find(item => item.id === data.from), target = all.find(item => item.id === data.to);
     if (!isVisible(caster, gm) || !isVisible(target, gm)) return;
     const [a, b] = await Promise.all([boundsOf(data.from), boundsOf(data.to)]);
+    const tonguePlan = kind === "toadTongue" ? planTongue(a, b, dpi) : null;
+    if (tonguePlan && here && toadGrapple(target)?.held) {
+      notice("Цель уже удерживается языком.");
+      return;
+    }
     let victims = data.from === data.to ? [] : [target];
     let centers = [b.center];
     if (kind === "hadar" || kind === "bless") {
@@ -135,30 +201,38 @@ export function startRoom({ effect, moveTokens, shake }) {
       centers = matched.map(({ center }) => center);
     }
     if (epoch !== sceneEpoch || active.size >= 4) return;
-    if (here && [...active.values()].some(job => job.from === caster.id)) {
-      notice("Этот токен ещё завершает предыдущую атаку.");
+    const moving = [caster, ...victims];
+    if (here && [...active.values()].some(job => job.from === caster.id ||
+        (tonguePlan || job.tongue) && moving.some(item => job.movingIds.has(item.id)))) {
+      notice("Атакующий или цель ещё участвует в предыдущей атаке.");
       return;
     }
     const sync = data.startAt - Date.now();
     const startAt = Number.isFinite(sync) && sync > -350 && sync < 1400 ? data.startAt : Date.now() + 80;
-    const job = { id, from: caster.id, controller: new AbortController() };
+    const job = { id, from: caster.id, tongue: Boolean(tonguePlan),
+      movingIds: new Set(moving.map(item => item.id)), controller: new AbortController() };
     const { signal } = job.controller;
     active.set(id, job);
-    const moving = [caster, ...victims];
     const aSize = scale(a, dpi), s = scale(b, dpi);
     const positions = [a.center, ...(centers.length ? centers : [{ x: a.center.x + 1, y: a.center.y }])];
     const privateShot = gm && moving.some(item => item.visible === false) || target.visible === false;
     const movements = here && !privateShot ?
-      moveTokens(kind, moving, positions, s, aSize, power, startAt, signal).catch(log) : Promise.resolve();
+      moveTokens(kind, moving, positions, s, aSize, power, startAt, signal, tonguePlan).catch(log) : Promise.resolve();
+    // The interaction only previews the slide. The initiating GM commits the shared token once.
+    const pulled = tonguePlan && here ?
+      applyTongue(job, epoch, caster, target, tonguePlan, startAt + PULL_END + POWER[power].stop)
+        .catch(error => { log(error); if (!signal.aborted) notice("Не удалось переместить цель. Повторите захват."); }) :
+      Promise.resolve();
     void cueAudio({ id, kind: data.kind, power, startAt }, signal).catch(log);
     if (HIT[kind]) job.shake = setTimeout(() => { void shake(POWER[power].shake, signal).catch(log); },
       Math.max(0, startAt + HIT[kind] - Date.now()));
     try {
-      await effect(kind, a.center, b.center, s, aSize, dpi, centers, element, power, startAt, signal);
+      await effect(kind, a.center, b.center, s, aSize, dpi, centers, element, power, startAt, signal, tonguePlan);
     } catch (error) {
-      cancelOnScene(job);
-      throw error;
+      if (!tonguePlan) cancelOnScene(job);
+      log(error);
     } finally {
+      await pulled;
       job.controller.abort();
       clearTimeout(job.shake);
       await movements;
@@ -335,7 +409,7 @@ export function startRoom({ effect, moveTokens, shake }) {
   });
   void tryAudio();
   preload();
-  for (const name of ["slash", "charge", "dark", "hadar", "explosion"]) {
-    void fetch(urlFor(name + ".webm")).then(reply => reply.ok ? reply.blob() : undefined).catch(log);
+  for (const asset of warmMedia) {
+    void fetch(urlFor(asset)).then(reply => reply.ok ? reply.blob() : undefined).catch(log);
   }
 }

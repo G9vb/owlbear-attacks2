@@ -1,14 +1,14 @@
 {
  "name": "Атаки",
- "version": "11.1.0",
+ "version": "11.2.0",
  "manifest_version": 1,
  "description": "Анимации атак со звуком",
  "icon": "/owlbear-attacks2/icon.svg",
- "background_url": "/owlbear-attacks2/background.html?v=11.1.0",
+ "background_url": "/owlbear-attacks2/background.html?v=11.2.0",
  "action": {
   "title": "Атаки",
   "icon": "/owlbear-attacks2/icon.svg",
-  "popover": "/owlbear-attacks2/index.html?v=11.1.0",
+  "popover": "/owlbear-attacks2/index.html?v=11.2.0",
   "width": 320,
   "height": 380
  },
