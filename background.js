@@ -3,7 +3,7 @@ import { audio, play, preload } from "./sound.js";
 const PLAY = "com.vadim.fx/play", TOOL = "com.vadim.fx/tool", MODE = "com.vadim.fx/aim-mode";
 const path = name => new URL(name, location.href).pathname;
 // Заранее подгружаем анимации, чтобы первый удар не запаздывал.
-["slash", "bolt", "charge", "hadar", "mark", "markloop", "heal", "dark", "guide", "mace", "bless", "charm", "whisper", "wind", "surge"].forEach(n => fetch(n + ".webm").catch(() => {}));
+["slash", "bolt", "charge", "hadar", "mark", "markloop", "heal", "dark", "guide", "mace", "bless", "charm", "whisper", "wind", "circle", "static", "arc", "frost", "splash", "poison", "thunder"].forEach(n => fetch(n + ".webm").catch(() => {}));
 const local = new BroadcastChannel("vadim-fx");
 let popupAt = 0, aim = null, line = null, busy = false;
 local.onmessage = () => { popupAt = Date.now(); };
@@ -23,26 +23,46 @@ const curve = color => buildCurve().points([{ x: 0, y: 0 }, { x: 0, y: 0 }]).ten
   .strokeColor(color).strokeWidth(5).strokeOpacity(1).fillOpacity(0).layer("POINTER").locked(true).disableHit(true).build();
 
 // Миллисекунды подобраны по громкости звуковых файлов.
-const END = { sword: 2600, bow: 2400, fire: 2900, hadar: 5600, mark: 5000, heal: 2600,
+const END = { sword: 2600, bow: 3200, fire: 2900, hadar: 5600, mark: 5000, heal: 2600,
   orb: 2200, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500 };
-const HIT = { sword: 1700, bow: 1220, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500 };
-const RELEASE = { sword: 1450, bow: 1000, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100 };
+const HIT = { sword: 1700, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500 };
+const RELEASE = { sword: 1450, bow: 1300, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100 };
 
-// Где и как стоят атакующий и цель в момент ms (сдвиг и наклон).
-function motion(kind, ms, dir, s) {
-  const hit = HIT[kind] ?? 1e9, release = RELEASE[kind] ?? 1e9;
-  const back = ease(part(ms, 0, 600)) * (1 - part(ms, release, release + 80));
-  const lunge = part(ms, release, release + 120) * (1 - ease(part(ms, release + 250, release + 600)));
-  const forward = kind === "sword" || kind === "mace" ? 0.55 : ["fire", "orb", "guide"].includes(kind) ? 0.3 : kind === "bow" ? -0.12 : 0;
-  const k = part(ms, hit, hit + 700), shock = ms < hit ? 0 : (1 - k) ** 2;
+// Движение атакующего: [время, вперёд, вбок, наклон]. Всё в пикселях сцены.
+function frames(kind, r, s) {
+  const end = Math.min(END[kind], 4800), rel = RELEASE[kind] ?? 800;
+  if (kind === "sword" || kind === "mace") {
+    const h = HIT[kind], t = x => h * x;
+    return [[0,0,0,0], [t(.16),-.7*s,0,-12], [t(.32),.35*r,.5*s,14], [t(.45),.3*r,-.5*s,-10], [t(.6),.65*r,.35*s,16],
+      [t(.74),.45*r,-.15*s,-8], [t(.86),.4*r,0,-28], [h,r,0,30], [h+350,r*.95,0,12], [end,0,0,0]];
+  }
+  if (kind === "bow") return [[0,0,0,0], [300,-.3*s,.8*s,-14], [600,-.7*s,-.3*s,10], [900,-.6*s,0,-8],
+    [rel,-.8*s,0,-18], [rel+150,-1.3*s,0,14], [2500,-1.1*s,0,0], [end,0,0,0]];
+  if (["fire", "orb", "guide"].includes(kind)) return [[0,0,0,0], [350,-.5*s,.25*s,-12], [700,-.6*s,-.25*s,12],
+    [rel-200,-.9*s,0,-22], [rel+100,.6*s,0,24], [rel+450,-.3*s,0,-8], [end,0,0,0]];
+  if (["hadar", "surge", "wind"].includes(kind)) return [[0,0,0,0], [200,0,.15*s,-14], [400,0,-.15*s,14], [600,0,.15*s,-14],
+    [rel > 1000 ? rel : 800,-.1*s,0,0], [(rel > 1000 ? rel : 800)+200,.35*s,0,20], [end,0,0,0]];
+  return [[0,0,0,0], [250,-.25*s,0,-10], [600,.45*s,0,14], [1000,.3*s,0,0], [end,0,0,0]];
+}
+function motion(kind, ms, dir, s, reach) {
+  const list = frames(kind, reach, s);
+  let n = list.findIndex(f => f[0] > ms);
+  if (n < 0) n = list.length - 1;
+  const p = list[Math.max(0, n - 1)], q = list[n];
+  const k = ease(part(ms, p[0], q[0] || 1)), v = i => p[i] + (q[i] - p[i]) * k;
+  const hit = HIT[kind] ?? 1e9, h = part(ms, hit, hit + 800), shock = ms < hit ? 0 : (1 - h) ** 2;
   return {
-    a: { shift: s * (-0.22 * back + forward * lunge), tilt: -18 * back + (kind === "bow" ? -10 : 18) * lunge },
-    b: { shift: s * 0.5 * shock + (shock ? Math.sin(k * 45) * s * 0.06 * (1 - k) : 0),
-         tilt: (Math.cos(dir) >= 0 ? 28 : -28) * shock * Math.cos(k * 14) }
+    a: { shift: v(1), side: v(2), tilt: v(3) },
+    b: { shift: s * 0.7 * shock + (shock ? Math.sin(h * 45) * s * 0.08 * (1 - h) : 0), side: 0,
+         tilt: (Math.cos(dir) >= 0 ? 32 : -32) * shock * Math.cos(h * 14) }
   };
 }
+const moved = (o, dir, m) => polar(polar(o, dir, m.shift), dir + Math.PI / 2, m.side);
+const reachOf = (a, b, s) => Math.max(0, Math.hypot(b.x - a.x, b.y - a.y) - s * 0.9);
 
 async function effect(kind, a, b, s, dpi, around, element) {
+  const home = a, reach = reachOf(home, b, s);
+  const here = ms => moved(home, Math.atan2(b.y - home.y, b.x - home.x), motion(kind, ms, 0, s, reach).a);
   const dir = Math.atan2(b.y - a.y, b.x - a.x), dist = Math.hypot(b.x - a.x, b.y - a.y);
   const place = (it, at, x, y = x, angle = 0) => {
     it.position = at; it.scale = { x, y }; it.rotation = angle * 180 / Math.PI;
@@ -60,26 +80,46 @@ async function effect(kind, a, b, s, dpi, around, element) {
     const g = part(ms, from, from + 260);
     place(it, at, sq(s * 1.2 * Math.sin(Math.PI * g), 256), undefined, g * 1.5);
   });
+  if (["sword", "mace", "surge"].includes(kind)) {
+    for (let i = 1; i <= 6; i++) {
+      const at = i * (HIT[kind] ?? 1500) / 7;
+      sprite(at, at + 320, () => png("glint"), (it, ms) =>
+        place(it, here(at), sq(s * 0.9 * (1 - part(ms, at, at + 320)), 256), undefined, i));
+    }
+  }
   if (kind === "sword") {
-    sprite(0, 2400, () => video("slash", 800, 600), it => place(it, a, s / dpi * 1.15, undefined, dir));
-    glint(1180, polar(a, dir - 1.4, s));
+    sprite(0, 2400, () => video("slash", 800, 600), (it, ms) => place(it, here(ms), s / dpi * 1.15, undefined, dir));
+    glint(1420, polar(here(1420), dir - 1.4, s));
   } else if (kind === "bow") {
-    const front = polar(a, dir, s * 0.55);
-    const nockAt = ms => polar(front, dir, -s * 0.1 - (ms < RELEASE.bow ? s * 0.6 * ease(part(ms, 80, 700)) : 0));
-    sprite(0, 1400, () => png("bow"), it => place(it, front, sq(s * 1.5, 256), undefined, dir));
-    sprite(0, 1400, () => curve("#fff3d0"), (it, ms) => {
-      it.points = [polar(front, dir - 2.05, s * 0.62), nockAt(ms), polar(front, dir + 2.05, s * 0.62)];
+    const rel = RELEASE.bow, front = ms => polar(here(Math.min(ms, rel)), dir, s * 0.55);
+    const nock = ms => polar(front(ms), dir, -s * 0.1 - (ms < rel ? s * 0.65 * ease(part(ms, 250, 1150)) : 0));
+    const arrowAt = ms => {
+      if (ms < rel) return polar(nock(ms), dir, s * 0.65);
+      const p = part(ms, rel, HIT.bow);
+      return mix(polar(front(rel), dir, s * 0.5), b, p + 0.12 * Math.sin(2 * Math.PI * p));
+    };
+    sprite(0, rel + 350, () => png("bow"), (it, ms) => place(it, front(ms), sq(s * 1.6, 256), undefined, dir));
+    sprite(0, rel + 350, () => curve("#fff3d0"), (it, ms) => {
+      it.points = [polar(front(ms), dir - 2.05, s * 0.66), nock(ms), polar(front(ms), dir + 2.05, s * 0.66)];
     });
-    // Своя стрела: лежит на тетиве всё натяжение и летит ровно со звуком.
-    const arrowAt = ms => ms < RELEASE.bow ? polar(nockAt(ms), dir, s * 0.65) : mix(polar(front, dir, s * 0.5), b, part(ms, RELEASE.bow, HIT.bow));
-    sprite(0, HIT.bow + 700, () => png("arrow"), (it, ms) => place(it, arrowAt(ms), sq(s * 1.35, 256), undefined, dir));
-    sprite(RELEASE.bow, HIT.bow + 120, () => curve("#fff3d0"), (it, ms) => {
-      it.points = [polar(arrowAt(ms), dir, -s * 1.6 * (1 - part(ms, HIT.bow, HIT.bow + 120))), arrowAt(ms)];
-    });
-    glint(720, polar(front, dir, s * 0.4));
+    sprite(0, HIT.bow + 700, () => png("arrow"), (it, ms) => place(it, arrowAt(ms), sq(s * 1.4, 256), undefined, dir));
+    for (const off of [-0.18, 0, 0.18]) {
+      sprite(rel, HIT.bow + 120, () => curve(off ? "#9fd8ff" : "#ffffff"), (it, ms) => {
+        it.points = [polar(polar(arrowAt(ms), dir, -s * (off ? 1.2 : 2)), dir + 1.57, off * s), polar(arrowAt(ms), dir + 1.57, off * s)];
+      });
+    }
+    glint(1000, polar(front(1000), dir, s * 0.4));
     spray(b);
   } else if (kind === "fire") {
     const hand = polar(a, dir - 1.2, s * 0.75);
+    sprite(0, 1700, () => { const it = center("circle", 500); it.layer = "DRAWING"; return it; },
+      (it, ms) => place(it, here(ms), sq(s * 3.4 * ease(ms / 300), 500), undefined, ms / 900));
+    for (let i = 0; i < 14; i++) {
+      sprite(i * 70, i * 70 + 500, () => png("orb_fire"), (it, ms) => {
+        const t = part(ms, i * 70, i * 70 + 500), angle = i * 2.4 + t * 2.5;
+        place(it, polar(hand, angle, s * 1.8 * (1 - t)), sq(s * 0.4 * (1 - t * 0.6), 256));
+      });
+    }
     sprite(0, 1550, () => center("charge", 800), (it, ms) => {
       const size = s * (0.5 + 2 * ease(part(ms, 0, 1000))) * (1 + 0.08 * Math.sin(ms / 45));
       place(it, hand, sq(size, 800), undefined, ms / 250);
@@ -98,27 +138,68 @@ async function effect(kind, a, b, s, dpi, around, element) {
       place(it, a, sq(s * (1.5 + 4 * ease(part(ms, 2700, HIT.hadar))), 500)));
     around.forEach(spray);
   } else if (kind === "orb") {
-    const hand = polar(a, dir - 1.2, s * 0.75);
-    const at = ms => ms < RELEASE.orb ? hand : mix(hand, b, part(ms, RELEASE.orb, HIT.orb));
-    for (let i = 5; i >= 0; i--) {
-      sprite(i * 30, HIT.orb + i * 30, () => png("orb_" + element), (it, ms) => {
-        const size = s * (0.3 + 0.9 * ease(part(ms, 0, 900))) * (1 - i * 0.12);
-        place(it, at(ms - i * 35), sq(size, 256), undefined, ms / 150);
+    const rel = RELEASE.orb, hit = HIT.orb, hand = polar(a, dir - 1.2, s * 0.75);
+    const at = ms => ms < rel ? hand : mix(hand, b, part(ms, rel, hit));
+    const long = (name, w, h) => () => item(name + ".webm", "video/webm", w, h, { x: 160, y: h / 2 });
+    const along = it => { it.position = hand; it.rotation = Math.atan2(b.y - hand.y, b.x - hand.x) * 180 / Math.PI;
+      it.scale = { x: Math.hypot(b.x - hand.x, b.y - hand.y) / (4.8 * dpi), y: s / dpi * 1.8 }; };
+    const boom = (name, width, size) => sprite(hit, END.orb, () => center(name, width), it => place(it, b, sq(s * size, width)));
+    const trail = element === "cold" ? 1 : 7;
+    for (let i = trail - 1; i >= 0; i--) {
+      sprite(i * 25, element === "cold" ? rel : hit + i * 25, () => png("orb_" + element), (it, ms) => {
+        const size = s * (0.3 + 1.1 * ease(part(ms, 0, 900))) * (1 - i * 0.11) * (1 + 0.1 * Math.sin(ms / 40));
+        const wobble = element === "acid" || element === "poison" ? Math.sin(ms / 60 + i) * s * 0.12 : 0;
+        const p = at(ms - i * 35);
+        place(it, { x: p.x, y: p.y + wobble }, sq(size, 256), undefined, ms / 150);
       });
     }
+    if (element === "lightning") {
+      for (let i = 0; i < 4; i++) {
+        sprite(0, hit, () => curve(i % 2 ? "#ffffff" : "#8fd0ff"), (it, ms) => {
+          const c = at(ms), angle = Math.random() * 6.28;
+          it.points = [0, 0.4, 0.7, 1.1].map(k => polar(c, angle + (Math.random() - 0.5), s * k));
+        });
+      }
+      sprite(rel, hit + 500, long("arc", 1280, 400), along);
+      boom("static", 400, 3);
+    } else if (element === "cold") {
+      sprite(rel - 150, END.orb, long("frost", 1280, 320), along);
+    } else if (element === "fire") {
+      sprite(rel - 100, END.orb, long("bolt", 1600, 400), it => place(it, hand, Math.hypot(b.x - hand.x, b.y - hand.y) / (6 * dpi), s / dpi * 1.9, Math.atan2(b.y - hand.y, b.x - hand.x)));
+    } else if (element === "acid") {
+      boom("splash", 400, 3.2);
+    } else if (element === "poison") {
+      boom("poison", 400, 3);
+    } else {
+      boom("thunder", 600, 4);
+    }
     glint(850, hand);
-    sprite(HIT.orb, END.orb, () => png("orb_" + element), (it, ms) =>
-      place(it, b, sq(s * 4 * ease(part(ms, HIT.orb, END.orb)) * (1 - part(ms, HIT.orb + 200, END.orb)), 256)));
   } else if (kind === "guide") {
     sprite(0, END.guide, () => video("guide", 1280, 320), it => place(it, a, dist / (4.8 * dpi), s / dpi * 2.4, dir));
   } else if (kind === "mace") {
-    sprite(0, END.mace, () => video("mace", 800, 600), it => place(it, a, s / dpi * 1.15, undefined, dir));
-  } else if (["bless", "charm", "whisper", "wind", "surge"].includes(kind)) {
-    const width = { bless: 400, charm: 500, whisper: 400, wind: 400, surge: 400 }[kind];
+    sprite(0, END.mace, () => video("mace", 800, 600), (it, ms) => place(it, here(ms), s / dpi * 1.15, undefined, dir));
+  } else if (["bless", "charm", "whisper", "wind"].includes(kind)) {
+    const width = { bless: 400, charm: 500, whisper: 400, wind: 400 }[kind];
     for (const spot of kind === "bless" ? around : [b]) {
       sprite(0, END[kind], () => center(kind, width), it => place(it, spot, sq(s * (kind === "charm" ? 3 : 2.4), width)));
     }
+  } else if (kind === "surge") {
+    const under = (name, w, size) => sprite(0, END.surge, () => { const it = center(name, w); it.layer = "DRAWING"; return it; },
+      (it, ms) => place(it, here(ms), sq(s * size, w), undefined, ms / 500));
+    under("circle", 500, 3.2);
+    sprite(500, END.surge, () => center("static", 400), (it, ms) => place(it, here(ms), sq(s * 2.6, 400)));
+    for (const t of [700, 850, 1000]) sprite(t, t + 500, () => png("impact"), (it, ms) =>
+      place(it, here(ms), sq(s * (1 + 3 * ease(part(ms, t, t + 500))) * (1 - part(ms, t + 300, t + 500)), 256)));
   } else if (kind === "mark") {
+    // Прицел из стрел сжимается на цели.
+    for (let i = 0; i < 4; i++) {
+      sprite(0, 1300, () => png("arrow"), (it, ms) => {
+        const angle = i * 1.5708 + ease(part(ms, 0, 1000)) * 3.14;
+        place(it, polar(b, angle, s * (3 - 2.2 * ease(part(ms, 200, 1000)))), sq(s * 1.1, 256), undefined, angle + 3.14159);
+      });
+    }
+    for (const t of [1000, 1200]) sprite(t, t + 400, () => png("impact"), (it, ms) =>
+      place(it, b, sq(s * (3 - 2 * ease(part(ms, t, t + 400))), 256)));
     sprite(0, 1500, () => center("mark", 200), it => place(it, b, sq(s * 2, 200)));
     sprite(1400, END.mark, () => center("markloop", 200), (it, ms) => place(it, b, sq(s * 1.3 * (1 - part(ms, 4600, 5000)), 200)));
   } else {
@@ -167,14 +248,15 @@ async function effect(kind, a, b, s, dpi, around, element) {
 async function moveTokens(kind, tokens, centers, s) {
   const [update, stop] = await OBR.interaction.startItemInteraction(tokens);
   try {
-    const start = performance.now();
+    const start = performance.now(), reach = reachOf(centers[0], centers[1], s);
     let ms = 0;
-    while (ms < Math.min(END[kind], 5000)) {
+    while (ms < Math.min(END[kind], 4800)) {
       ms = performance.now() - start;
       update(list => list.forEach((token, i) => {
-        const dir = Math.atan2(centers[i || 1].y - centers[0].y, centers[i || 1].x - centers[0].x);
-        const m = motion(kind, ms, dir, s), p = i ? m.b : m.a;
-        token.position = polar(tokens[i].position, dir, p.shift);
+        const to = centers[i || 1];
+        const dir = Math.atan2(to.y - centers[0].y, to.x - centers[0].x);
+        const m = motion(kind, ms, dir, s, reach), p = i ? m.b : m.a;
+        token.position = moved(tokens[i].position, dir, p);
         token.rotation = tokens[i].rotation + p.tilt;
       }));
       await new Promise(r => setTimeout(r, 30));
@@ -214,7 +296,7 @@ async function receive({ kind: full, from, to, by, more }) {
     await audio().resume().catch(() => {});
     if (audio().state === "running") play(kind);
   }, 40);
-  if (by === OBR.player.id && HIT[kind]) {
+  if (by === OBR.player.id) {
     const fallback = { x: a.center.x + 1, y: a.center.y };
     moveTokens(kind, [caster, ...victims], [a.center, ...(centers.length ? centers : [fallback])], s).catch(console.error);
   }

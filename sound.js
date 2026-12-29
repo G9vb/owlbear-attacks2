@@ -1,6 +1,8 @@
 // Часть звуков берётся из библиотеки PSFX (Peri Eskell), только для некоммерческой игры.
 const PSFX = "https://raw.githubusercontent.com/JimHPerry/psfx/main/library/";
-let ctx;
+let ctx, master;
+// Общая громкость: всё звучит мягче.
+const out = () => { if (!master) { master = audio().createGain(); master.gain.value = 0.55; master.connect(audio().destination); } return master; };
 const cache = {};
 export const audio = () => (ctx ??= new AudioContext());
 const load = name => (cache[name] ??= fetch(name.includes("/") ? PSFX + name + ".ogg" : "./" + name)
@@ -11,7 +13,7 @@ async function sample(name, rate = 1, volume = 1, offset = 0, length) {
   source.buffer = await load(name);
   source.playbackRate.value = rate;
   gain.gain.value = volume;
-  source.connect(gain).connect(audio().destination);
+  source.connect(gain).connect(out());
   source.start(0, offset, length);
 }
 const BOW = "ranged-weapons/longbow/v1/longbow-003-30ft", HADAR = "1st-level-spells/arms-of-hadar/v1/arms-of-hadar-00";
@@ -19,7 +21,7 @@ const CURE = "1st-level-spells/cure-wounds/v1/cure-wounds-00", FIRE = "cantrips/
 // Грузим звуки заранее, чтобы они не запаздывали.
 export function preload() {
   const hits = [0, 1].map(n => "impacts/slashing/v1/meleeattack-impacts-slashing-0" + n);
-  ["sword.mp3", "bow.mp3", "fire.mp3", "hadar.mp3", CURE, "bless.ogg", "blunt.ogg", "whisper.ogg", ...hits, "creak_1.ogg"].forEach(n => load(n).catch(() => {}));
+  ["sword.mp3", "bow.mp3", "fire.mp3", "hadar.mp3", CURE, "roar.ogg", "smite.ogg", "harp.ogg", "focus.ogg", ...["acid", "cold", "lightning", "poison", "thunder"].map(e => `e_${e}.ogg`), "bless.ogg", "blunt.ogg", "whisper.ogg", ...hits, "creak_1.ogg"].forEach(n => load(n).catch(() => {}));
 }
 function tone(length, from, to, volume, type = "sine") {
   const t = audio().currentTime, osc = audio().createOscillator(), gain = audio().createGain();
@@ -28,7 +30,7 @@ function tone(length, from, to, volume, type = "sine") {
   osc.frequency.exponentialRampToValueAtTime(to, t + length);
   gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.001, t + length);
-  osc.connect(gain).connect(audio().destination);
+  osc.connect(gain).connect(out());
   osc.start(t);
   osc.stop(t + length);
 }
@@ -41,10 +43,8 @@ export function play(full) {
     sample("sword.mp3", 1, 1.3);
     at(1180, glint);
   } else if (kind === "bow") {
-    // Файл разрезан на две части: спуск тетивы и попадание.
-    sample("creak_1.ogg", 1.3); at(720, glint);
-    at(1000, () => sample("bow.mp3", 1, 1.3, 1.28, 0.8));
-    at(1220, () => sample("bow.mp3", 1, 1.3, 2.38));
+    // Ваш файл целиком: спуск на 1,3 с, попадание на 2,4 с.
+    sample("bow.mp3", 1, 1.3); at(150, () => sample("creak_1.ogg", 1.3, 0.6));
   } else if (kind === "fire") {
     // Заряд, пуск и взрыв из одного файла.
     sample("fire.mp3", 1, 1.3, 0.35, 1.55); at(1250, glint);
@@ -53,29 +53,35 @@ export function play(full) {
   } else if (kind === "hadar") {
     sample("hadar.mp3", 1, 1.3, 1.05);
   } else if (kind === "orb") {
-    const pitch = { acid: 260, cold: 900, fire: 180, lightning: 1300, poison: 220, thunder: 90 }[element];
-    tone(1.1, pitch, pitch * 2, 0.2, "triangle"); at(850, glint);
-    at(1100, () => tone(0.4, pitch * 3, pitch, 0.3, "sawtooth"));
-    at(1500, () => { sample(HIT + "1"); tone(0.7, pitch, 30, 0.7, element === "lightning" ? "square" : "sine"); });
+    at(850, glint);
+    if (element === "fire") {
+      sample("fire.mp3", 1, 1.2, 0.35, 0.9);
+      at(1000, () => sample("fire.mp3", 1, 1.2, 2.05, 0.6));
+      at(1500, () => sample("fire.mp3", 1, 1.3, 3.27));
+    } else {
+      at(element === "lightning" || element === "cold" ? 850 : 1100, () => sample(`e_${element}.ogg`, 1, 1.3));
+      if (element === "lightning") for (let i = 0; i < 14; i++) at(i * 70, () => tone(0.04, 1800 + Math.random() * 3000, 200, 0.12, "square"));
+      at(1500, () => tone(0.5, 110, 30, 0.6));
+    }
   } else if (kind === "guide") {
     tone(1.2, 400, 1200, 0.15, "triangle"); at(1200, glint);
-    at(1600, () => { sample(HIT + "1"); [392, 587, 784].forEach(f => tone(1.2, f, f, 0.2)); });
+    at(1600, () => { sample(HIT + "1"); sample("smite.ogg", 1, 1.2); });
   } else if (kind === "mace") {
     at(1180, () => tone(0.3, 500, 120, 0.15, "sawtooth"));
     at(1450, () => { sample("blunt.ogg", 1, 1.5); tone(0.4, 110, 30, 0.8); });
   } else if (kind === "bless" || kind === "whisper") {
     sample(kind + ".ogg", 1, 1.3);
   } else if (kind === "charm") {
-    [660, 880, 1109, 1320].forEach((f, i) => at(i * 220, () => tone(1.4, f, f * 1.02, 0.14)));
+    sample("harp.ogg", 1, 1.3);
   } else if (kind === "wind") {
     sample(CURE, 1.3, 1.1);
   } else if (kind === "surge") {
-    tone(0.7, 90, 700, 0.3, "sawtooth"); at(600, () => { glint(); tone(0.6, 130, 50, 0.6); });
+    sample("roar.ogg", 1.15, 0.9); at(650, () => { sample("smite.ogg", 0.9, 1); tone(0.6, 110, 40, 0.6); });
   } else if (kind === "mark") {
-    // Свой файл mark.mp3 в папке заменяет этот звук.
     sample("mark.mp3", 1, 1.2).catch(() => {
-      tone(0.35, 180, 900, 0.18, "sawtooth");
-      at(280, () => { [523, 784, 1046, 1568].forEach((f, i) => tone(1.4 - i * 0.2, f, f * 0.995, 0.16)); tone(0.5, 110, 40, 0.6); });
+      sample("focus.ogg", 1.2, 1.2);
+      at(1000, () => { sample("creak_1.ogg", 0.8, 1); tone(0.25, 90, 45, 0.9); });
+      at(1220, () => tone(0.3, 90, 40, 0.9));
     });
   } else {
     sample("1st-level-spells/cure-wounds/v1/cure-wounds-00", 1, 1.3);
