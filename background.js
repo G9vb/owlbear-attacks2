@@ -1,7 +1,7 @@
 import OBR, { buildImage, buildCurve } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { END, HIT, POWER, pref, RELEASE, urlFor } from "./catalog.js?v=11.2.3";
-import { startRoom } from "./room.js?v=11.2.3";
-import { pullPosition, tonguePaths } from "./toad.js?v=11.2.3";
+import { END, HIT, POWER, pref, RELEASE, urlFor } from "./catalog.js?v=11.3.0";
+import { startRoom } from "./room.js?v=11.3.0";
+import { pullPosition, tonguePaths } from "./toad.js?v=11.3.0";
 
 // Стоп-кадр: время замирает в момент попадания.
 const warp = (t, hit, stop) => !hit || t < hit ? t : Math.max(hit, t - stop);
@@ -123,83 +123,94 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
   const sprites = [];
   // Предмет живёт с from до to; update задаёт его положение.
   const sprite = (from, to, make, update, fixed = false) => sprites.push({ from, to, make, update, fixed });
-  const hitSize = (size, normal, max) => Math.min(dpi * max * 1.2, size * normal * 1.35 * Math.sqrt(level.size));
+  const hitSize = (size, normal, max) => Math.min(dpi * max * 1.15, size * normal * 1.3 * Math.sqrt(level.size));
+  // Импакт с плавным появлением и затуханием по scale (не обрывается резко).
   const burst = (name, at, location, size, angle = dir) => {
-    const [width, duration] = impactMedia[name];
-    sprite(at, at + duration, () => center("impact-" + name, width),
-      it => place(it, location, sq(size, width), undefined, angle), true);
+    const [width, mediaDur] = impactMedia[name];
+    const duration = Math.max(mediaDur, 900); // хвост дольше файла, scale гасит картинку
+    sprite(at, at + duration, () => center("impact-" + name, width), (it, ms) => {
+      const t = ms - at;
+      const fadeIn = ease(Math.min(1, t / 80));
+      const fadeOut = 1 - part(t, duration * .55, duration);
+      const k = size * fadeIn * fadeOut;
+      place(it, location, sq(Math.max(k, size * .02), width), undefined, angle);
+    }, true);
   };
-  const glint = (from, at, size = .73) => sprite(from, from + 280, () => png("glint"), (it, ms) => {
-    const g = part(ms, from, from + 280);
-    place(it, at, sq(s * size * 1.15 * Math.sin(Math.PI * g), 256), undefined, g * 1.8);
+  const glint = (from, at, size = .73) => sprite(from, from + 320, () => png("glint"), (it, ms) => {
+    const g = part(ms, from, from + 320);
+    const k = Math.sin(Math.PI * g);
+    place(it, at, sq(s * size * 1.2 * k, 256), undefined, g * 1.8);
   });
   // Слоёный импакт: основной + эхо + glint.
   const impact = (name, at, location, size, angle = dir) => {
     burst(name, at, location, size, angle);
-    burst(name, at + 95, polar(location, angle + .4, size * .1), size * .58, angle + .45);
-    glint(at + 15, location, .95);
+    burst(name, at + 110, polar(location, angle + .35, size * .12), size * .55, angle + .4);
+    glint(at + 10, location, 1.05);
   };
-  // Кольцо + расширяющаяся дуга на heavy/crit.
   const shockwave = (at, location, size, ring = "gold") => {
     if (power === "normal") return;
-    const ringFrom = at + 20, ringTo = at + (power === "crit" ? 600 : 440);
+    const ringFrom = at + 10, ringTo = at + (power === "crit" ? 560 : 420);
     const file = ring === "thunder" ? "ring_thunder" : "ring_gold";
     sprite(ringFrom, ringTo, () => png(file), (it, ms) => {
       const p = part(ms, ringFrom, ringTo);
-      const grow = size * (.9 + 2.5 * ease(p)) * (power === "crit" ? 1.35 : 1.1);
-      place(it, location, sq(grow, 256), undefined, ms / 160);
-    });
-    const stroke = ring === "thunder" ? "#9ad0ff" : "#ffe6a0";
-    sprite(at, at + 400, () => curve(stroke, 0), (it, ms) => {
-      const p = part(ms, at, at + 400);
-      const r = size * (.35 + 2.0 * ease(p));
-      const pts = [];
-      for (let i = 0; i <= 18; i++) {
-        const a = (i / 18) * Math.PI * 2;
-        pts.push({ x: location.x + Math.cos(a) * r, y: location.y + Math.sin(a) * r });
-      }
-      it.points = pts;
-      it.closed = true;
-      it.style.strokeWidth = Math.max(2, dpi * .028 * (1 - p));
-      it.style.strokeOpacity = .8 * (1 - p) ** 1.15;
+      const grow = size * (1.0 + 2.1 * ease(p)) * (power === "crit" ? 1.2 : 1);
+      const fade = 1 - part(p, .55, 1);
+      place(it, location, sq(grow * fade, 256), undefined, ms / 160);
     });
   };
   const projectile = (name, w, h, from, to, path, size, angle, stretch = 1) => {
-    sprite(from, to, () => item(name + "-flight.webm", "video/webm", w, h, { x: .69 * w, y: h / 2 }),
+    // +180 мс хвост: снаряд гаснет после попадания, не исчезает в ноль.
+    sprite(from, to + 180, () => item(name + "-flight.webm", "video/webm", w, h, { x: .69 * w, y: h / 2 }),
       (it, ms) => {
+        if (ms > to) {
+          const fade = 1 - part(ms, to, to + 180);
+          place(it, path(to), sq(size * stretch * fade, w), sq(size * fade, w), angle);
+          return;
+        }
         const p = part(ms, from, to);
-        const pulse = 1 + .2 * Math.sin(Math.PI * p);
+        const pulse = 1 + .18 * Math.sin(Math.PI * p);
         place(it, path(ms), sq(size * stretch * pulse, w), sq(size * pulse, w), angle);
       });
   };
   const trail = (from, to, path, color, width = 1) => {
-    sprite(from, to + 140, () => curve(color, .45), (it, ms) => {
+    sprite(from, to + 200, () => curve(color, .45), (it, ms) => {
       const t0 = Math.max(from, ms - 150);
       const t1 = Math.max(from, ms - 75);
       const t2 = Math.min(Math.max(from, ms), to);
       it.points = [path(t0), path(t1), path(t2)];
       it.style.strokeWidth = Math.max(1.4, dpi * .016 * width);
-      it.style.strokeOpacity = .6 * (1 - part(ms, to, to + 140));
+      it.style.strokeOpacity = .65 * (1 - part(ms, to, to + 200));
     });
   };
+  // Кровь: всегда крупная, веер капель, долгое затухание. Не зависит от power для видимости.
   const spray = at => {
     const hitAt = HIT[kind] ?? 0;
-    for (let i = 0; i < 3; i++) {
-      const ang = dir + (i - 1) * .55;
-      sprite(hitAt + i * 40, hitAt + 1200, () => png("blood"), (it, ms) => {
-        const t = ms - hitAt - i * 40;
-        const size = Math.min(dpi * 1.35, s * 1.35) * ease(t / 120) * (1 - part(t, 480, 1200)) * (1 - i * .12);
-        place(it, polar(at, ang, s * (0.2 + .35 * ease(t / 280))), sq(size, 256), undefined, ang);
+    const count = power === "crit" ? 7 : power === "heavy" ? 6 : 5;
+    for (let i = 0; i < count; i++) {
+      const ang = dir + (i - (count - 1) / 2) * .48 + (i % 2 ? .12 : -.08);
+      const delay = i * 32;
+      const life = 1600;
+      sprite(hitAt + delay, hitAt + delay + life, () => png("blood"), (it, ms) => {
+        const t = ms - hitAt - delay;
+        const base = Math.min(dpi * 2.8, s * 2.6) * (power === "crit" ? 1.3 : power === "heavy" ? 1.15 : 1);
+        const grow = ease(Math.min(1, t / 70));
+        const fade = 1 - part(t, life * .4, life);
+        const size = Math.max(base * grow * fade, dpi * .45 * fade);
+        const distOut = s * (0.12 + 0.7 * ease(Math.min(1, t / 380)));
+        place(it, polar(at, ang, distOut), sq(size, 256), undefined, ang + t / 350);
       });
     }
   };
   if (kind === "sword") {
-    sprite(0, 2400, () => video("slash", 800, 600), (it, ms) => place(it, here(ms), actorSize / dpi * 1.25, undefined, dir));
+    sprite(0, 2500, () => video("slash", 800, 600), (it, ms) => {
+      const fade = 1 - part(ms, 2200, 2500);
+      place(it, here(ms), actorSize / dpi * 1.25 * Math.max(fade, .02), undefined, dir);
+    });
     glint(1420, polar(here(1420), dir - 1.4, actorSize));
     const land = polar(b, dir + Math.PI, s * .29);
     impact("steel", HIT.sword, land, hitSize(s, 2.6, 3.5));
     shockwave(HIT.sword, land, hitSize(s, 2.2, 3.0));
-    if (power !== "normal") spray(b);
+    spray(b);
   } else if (kind === "bow") {
     const rel = RELEASE.bow, hit = HIT.bow;
     const bowAt = ms => polar(here(ms), dir, Math.min(actorSize * .46, dist * .29));
@@ -234,17 +245,18 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
       it.style.strokeWidth = Math.max(1.1, actorSize * .014);
       it.style.strokeOpacity = .87 * (1 - part(ms, rel + 75, rel + 150));
     });
-    sprite(190, hit + 175, () => item("arrow-flight.png", "image/png", 320, 80, { x: 311, y: 40 }), (it, ms) => {
-      const size = arrowSize * ease(part(ms, 190, 265)) * (1 - .7 * part(ms, hit + 85, hit + 175));
-      place(it, arrowAt(ms), sq(size, 320), undefined, arrowAngle(ms));
+    sprite(190, hit + 320, () => item("arrow-flight.png", "image/png", 320, 80, { x: 311, y: 40 }), (it, ms) => {
+      const size = arrowSize * ease(part(ms, 190, 265)) * (1 - part(ms, hit + 40, hit + 320));
+      place(it, arrowAt(ms), sq(Math.max(size, arrowSize * .02), 320), undefined, arrowAngle(ms));
     });
-    sprite(rel + 22, hit, () => curve("#e8dbc8"), (it, ms) => {
+    sprite(rel + 22, hit + 80, () => curve("#e8dbc8"), (it, ms) => {
       it.style.strokeWidth = Math.max(1.4, dpi * .016);
-      it.style.strokeOpacity = .55;
-      it.points = [arrowAt(Math.max(rel, ms - 70)), arrowAt(Math.max(rel, ms - 35)), arrowAt(ms)];
+      it.style.strokeOpacity = .55 * (1 - part(ms, hit, hit + 80));
+      it.points = [arrowAt(Math.max(rel, ms - 70)), arrowAt(Math.max(rel, ms - 35)), arrowAt(Math.min(ms, hit))];
     });
     impact("steel", hit, land, hitSize(s, 2.1, 2.9));
     shockwave(hit, land, hitSize(s, 1.7, 2.4));
+    spray(land);
   } else if (kind === "fire") {
     const rel = RELEASE.fire, hit = HIT.fire;
     const hand = ms => polar(here(ms), dir - .85, actorSize * .64);
@@ -326,10 +338,14 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
     impact("radiant", hit, land, hitSize(s, 2.6, 3.6), aim);
     shockwave(hit, land, hitSize(s, 2.1, 3.0));
   } else if (kind === "mace") {
-    sprite(0, END.mace, () => video("mace", 800, 600), (it, ms) => place(it, here(ms), actorSize / dpi * 1.25, undefined, dir));
+    sprite(0, END.mace, () => video("mace", 800, 600), (it, ms) => {
+      const fade = 1 - part(ms, END.mace - 280, END.mace);
+      place(it, here(ms), actorSize / dpi * 1.25 * Math.max(fade, .02), undefined, dir);
+    });
     const land = polar(b, dir, s * .06);
     impact("dust", HIT.mace, land, hitSize(s, 2.5, 3.4));
     shockwave(HIT.mace, land, hitSize(s, 2.1, 3.0));
+    spray(b);
   } else if (kind === "goblin" || kind === "zombie") {
     const hit = HIT[kind];
     for (const t of kind === "goblin" ? [185, 357, 563, 740, 955] : [345, 770, 1250]) {
@@ -340,7 +356,6 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
       });
     }
     if (kind === "goblin") {
-      // Skip the embedded wind-up in slash.webm: the token supplies the stumble and recovery.
       sprite(hit - 90, hit + 235, () => png("glint"), (it, ms) => {
         const t = part(ms, hit - 90, hit + 235);
         place(it, polar(here(ms), dir - .9 + 1.8 * t, actorSize * .57),
@@ -348,6 +363,7 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
       });
       impact("steel", hit, polar(b, dir + Math.PI, s * .31), hitSize(s, 2.0, 2.9));
       shockwave(hit, polar(b, dir + Math.PI, s * .31), hitSize(s, 1.6, 2.3));
+      spray(b);
     } else {
       spray(b);
       impact("dust", hit, b, hitSize(s, 2.2, 3.1));
@@ -358,9 +374,13 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
     const mouth = ms => polar(here(ms), dir, Math.min(actorSize * .44, dist * .63));
     const size = Math.min(dpi * 3.9, actorSize * 2.52);
     sprite(open, open + 860, () => item("toad-jaw.webm", "video/webm", 448, 320, { x: 347, y: 161 }),
-      (it, ms) => place(it, mouth(ms), sq(size, 448), undefined, dir));
+      (it, ms) => {
+        const fade = 1 - part(ms, open + 700, open + 860);
+        place(it, mouth(ms), sq(size * Math.max(fade, .02), 448), undefined, dir);
+      });
     impact("wet", hit, mouth(hit), hitSize(s, 1.9, 2.5));
     shockwave(hit, mouth(hit), hitSize(s, 1.5, 2.1));
+    spray(b);
   } else if (kind === "toadTongue") {
     const rel = RELEASE.toadTongue, hit = HIT.toadTongue;
     let tongueFrame, cached;
@@ -451,20 +471,44 @@ async function effect(kind, a, b, s, actorSize, dpi, around, element, power, sta
   }
   try {
     const start = performance.now() + startAt - Date.now();
+    // Крутим до конца всех спрайтов (кровь/импакт), а не только END — иначе хвост срезается.
+    const runUntil = Math.max(END[kind] || 0, ...sprites.map(p => p.to || 0), 0) + 80;
     let ms = 0;
-    while (!signal.aborted && ms < END[kind]) {
+    while (!signal.aborted && ms < runUntil) {
       ms = warp(performance.now() - start, HIT[kind], level.stop);
-      const born = sprites.filter(p => !p.id && ms >= p.from && ms < p.to);
-      const made = born.map(p => { const it = p.make(); p.id = it.id; p.update(it, ms); return it; });
-      if (made.length) await OBR.scene.local.addItems(made);
-      if (signal.aborted) break;
-      const dead = sprites.filter(p => p.id && !p.gone && ms >= p.to);
-      if (dead.length) await OBR.scene.local.deleteItems(dead.map(p => p.id));
-      dead.forEach(p => { p.gone = true; });
-      if (signal.aborted) break;
-      const justAdded = new Set(made.map(item => item.id));
-      const live = new Map(sprites.filter(p => p.id && !p.gone && !p.fixed && !justAdded.has(p.id)).map(p => [p.id, p]));
-      if (live.size) await OBR.scene.local.updateItems([...live.keys()], list => list.forEach(it => live.get(it.id)?.update(it, ms)));
+      if (ms < 0) { await wait(Math.min(30, -ms)); continue; }
+      try {
+        const born = sprites.filter(p => !p.id && !p.failed && ms >= p.from && ms < p.to);
+        const made = [];
+        for (const p of born) {
+          try {
+            const it = p.make();
+            p.id = it.id;
+            p.update(it, ms);
+            made.push(it);
+          } catch (error) {
+            p.failed = true;
+            console.warn("Атаки: спрайт не создан", error);
+          }
+        }
+        if (made.length) await OBR.scene.local.addItems(made);
+        if (signal.aborted) break;
+        const dead = sprites.filter(p => p.id && !p.gone && ms >= p.to);
+        if (dead.length) await OBR.scene.local.deleteItems(dead.map(p => p.id)).catch(() => {});
+        dead.forEach(p => { p.gone = true; });
+        if (signal.aborted) break;
+        const justAdded = new Set(made.map(item => item.id));
+        const live = new Map(sprites.filter(p => p.id && !p.gone && !p.fixed && !justAdded.has(p.id)).map(p => [p.id, p]));
+        if (live.size) {
+          await OBR.scene.local.updateItems([...live.keys()], list => {
+            list.forEach(it => {
+              try { live.get(it.id)?.update(it, ms); } catch {}
+            });
+          }).catch(() => {});
+        }
+      } catch (error) {
+        console.warn("Атаки: кадр эффекта", error);
+      }
       await wait(23);
     }
   } finally {

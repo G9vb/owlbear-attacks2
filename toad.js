@@ -1,4 +1,4 @@
-import { HIT, RELEASE } from "./catalog.js?v=11.2.3";
+import { HIT, RELEASE } from "./catalog.js?v=11.3.0";
 
 export const GRAPPLE = "com.vadim.fx/toad-grapple";
 export const PULL_START = 810;

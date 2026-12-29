@@ -13,16 +13,18 @@ export const MONSTERS = {
   "Магические": [["dragon", "Огненное дыхание"], ["hex", "Проклятие тени"]],
 };
 export const POWER = {
-  normal: { label: "Обычный", size: 1.08, stop: 55, shake: 6, push: .9 },
-  heavy: { label: "Сильный", size: 1.55, stop: 130, shake: 15, push: 1.35 },
-  crit: { label: "Крит", size: 2.15, stop: 240, shake: 28, push: 1.9 },
+  normal: { label: "Обычный", size: 1.05, stop: 45, shake: 5, push: .85 },
+  heavy: { label: "Сильный", size: 1.4, stop: 90, shake: 12, push: 1.2 },
+  // stop не раздуваем: слишком длинный hit-stop обрывал хвост анимации и звука.
+  crit: { label: "Крит", size: 1.75, stop: 110, shake: 18, push: 1.55 },
 };
 
 // Each contact marker is shared by the scene, the token motion and the audio.
+// END включает хвост после HIT (кровь, импакт, затухание) — иначе спрайты срезаются.
 export const END = {
-  sword: 2600, bow: 2490, fire: 2900, hadar: 6200, mark: 5000, heal: 2600,
-  orb: 2460, guide: 2470, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
-  goblin: 2340, zombie: 3150, dragon: 2410, hex: 2710, toadBite: 1610, toadTongue: 2050,
+  sword: 3400, bow: 3400, fire: 3400, hadar: 6200, mark: 5000, heal: 2800,
+  orb: 3000, guide: 3000, mace: 3000, bless: 3600, charm: 3600, whisper: 2400, wind: 2000, surge: 2800,
+  goblin: 3000, zombie: 3600, dragon: 3000, hex: 3000, toadBite: 2600, toadTongue: 2200,
 };
 export const HIT = {
   sword: 1700, bow: 1670, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500,
@@ -46,7 +48,7 @@ export const AUDIO = "com.vadim.fx/audio-v11.1";
 
 export function urlFor(name) {
   const url = new URL(name, import.meta.url);
-  url.searchParams.set("v", "11.2.3");
+  url.searchParams.set("v", "11.3.0");
   return url;
 }
 

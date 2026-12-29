@@ -1,5 +1,5 @@
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { AIM, ELEMENTS, HEROES, isToken, MONSTERS, POWER, pref, savePref } from "./catalog.js?v=11.2.3";
+import { AIM, ELEMENTS, HEROES, isToken, MONSTERS, POWER, pref, savePref } from "./catalog.js?v=11.3.0";
 
 const $ = id => document.getElementById(id);
 const monsterMenu = document.body.hasAttribute("data-monsters");
