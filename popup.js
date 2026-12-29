@@ -8,3 +8,6 @@ OBR.onReady(() => {
     if (unlocked) { local.postMessage("mine"); play(data.kind); }
   });
 });
+const flash = document.getElementById("flash");
+flash.checked = localStorage.getItem("vadim-flash") !== "off";
+flash.onchange = () => localStorage.setItem("vadim-flash", flash.checked ? "on" : "off");

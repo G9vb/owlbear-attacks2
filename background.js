@@ -1,9 +1,9 @@
-import OBR, { buildImage, buildCurve } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { audio, play } from "./sound.js";
+import OBR, { buildImage, buildCurve, buildEffect } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+import { audio, play, preload } from "./sound.js";
 const PLAY = "com.vadim.fx/play", TOOL = "com.vadim.fx/tool", MODE = "com.vadim.fx/aim-mode";
 const path = name => new URL(name, location.href).pathname;
 // Заранее подгружаем анимации, чтобы первый удар не запаздывал.
-["slash", "shot", "bolt", "charge", "hadar", "mark", "markloop", "heal"].forEach(n => fetch(n + ".webm").catch(() => {}));
+["slash", "bolt", "charge", "hadar", "mark", "markloop", "heal"].forEach(n => fetch(n + ".webm").catch(() => {}));
 const local = new BroadcastChannel("vadim-fx");
 let popupAt = 0, aim = null, line = null, busy = false;
 local.onmessage = () => { popupAt = Date.now(); };
@@ -22,9 +22,9 @@ const video = (name, w, h) => item(name + ".webm", "video/webm", w, h, { x: 200,
 const curve = color => buildCurve().points([{ x: 0, y: 0 }, { x: 0, y: 0 }]).tension(0).closed(false)
   .strokeColor(color).strokeWidth(5).strokeOpacity(1).fillOpacity(0).layer("POINTER").locked(true).disableHit(true).build();
 
-const END = { sword: 2500, bow: 2800, fire: 2900, hadar: 3000, mark: 5000, heal: 2600 };
-const HIT = { sword: 1650, bow: 1550, fire: 1950, hadar: 700 };
-const RELEASE = { sword: 1400, bow: 1200, fire: 1350, hadar: 500 };
+const END = { sword: 2500, bow: 2500, fire: 2900, hadar: 1800, mark: 5000, heal: 2600 };
+const HIT = { sword: 1650, bow: 1380, fire: 1950, hadar: 350 };
+const RELEASE = { sword: 1400, bow: 1200, fire: 1350, hadar: 150 };
 
 // Где и как стоят атакующий и цель в момент ms (сдвиг и наклон).
 function motion(kind, ms, dir, s) {
@@ -68,7 +68,12 @@ async function effect(kind, a, b, s, dpi, around) {
     sprite(0, 1600, () => curve("#fff3d0"), (it, ms) => {
       it.points = [polar(front, dir - 2.05, s * 0.62), nockAt(ms), polar(front, dir + 2.05, s * 0.62)];
     });
-    sprite(900, 2700, () => video("shot", 1600, 400), it => place(it, a, dist / (6 * dpi), s / dpi * 1.9, dir));
+    // Своя стрела: лежит на тетиве всё натяжение и летит ровно со звуком.
+    const arrowAt = ms => ms < 1200 ? polar(nockAt(ms), dir, s * 0.65) : mix(polar(front, dir, s * 0.5), b, part(ms, 1200, HIT.bow));
+    sprite(0, HIT.bow + 700, () => png("arrow"), (it, ms) => place(it, arrowAt(ms), sq(s * 1.35, 256), undefined, dir));
+    sprite(1200, HIT.bow + 120, () => curve("#fff3d0"), (it, ms) => {
+      it.points = [polar(arrowAt(ms), dir, -s * 1.6 * (1 - part(ms, HIT.bow, HIT.bow + 120))), arrowAt(ms)];
+    });
     glint(650, polar(front, dir, s * 0.4));
     spray(b);
   } else if (kind === "fire") {
@@ -80,7 +85,9 @@ async function effect(kind, a, b, s, dpi, around) {
     glint(940, hand);
     sprite(1200, 2750, () => video("bolt", 1600, 400), it => place(it, a, dist / (6 * dpi), s / dpi * 1.9, dir));
   } else if (kind === "hadar") {
-    sprite(0, END.hadar, () => center("hadar", 500), it => place(it, a, sq(s * 5, 500)));
+    // Под токенами (слой DRAWING), резко расползается в стороны.
+    sprite(0, END.hadar, () => { const it = center("hadar", 500); it.layer = "DRAWING"; return it; },
+      (it, ms) => place(it, a, sq(s * (1 + 4.5 * ease(ms / 280)), 500)));
     around.forEach(spray);
   } else if (kind === "mark") {
     sprite(0, 1500, () => center("mark", 200), it => place(it, b, sq(s * 2, 200)));
@@ -91,6 +98,21 @@ async function effect(kind, a, b, s, dpi, around) {
       const p = part(ms, 100, 2000);
       place(it, { x: b.x + Math.sin(p * 9) * s * 0.35, y: b.y + s * (0.4 - p) }, sq(s * 0.9 * Math.sin(Math.PI * p), 256), undefined, p * 3);
     });
+  }
+  if (HIT[kind]) {
+    const at = HIT[kind];
+    for (const victim of kind === "hadar" ? around : [b]) {
+      sprite(at, at + 240, () => png("impact"), (it, ms) =>
+        place(it, victim, sq(s * (1.2 + 1.6 * ease(part(ms, at, at + 240))), 256), undefined, 0.2));
+    }
+    // Чёрно-белый «кадр удара», как в аниме.
+    if (localStorage.getItem("vadim-flash") !== "off") {
+      const screen = (mode, alpha) => () => buildEffect().effectType("VIEWPORT")
+        .sksl(`half4 main(float2 p) { return half4(0.0, 0.0, 0.0, ${alpha}); }`)
+        .blendMode(mode).layer("POINTER").disableHit(true).locked(true).build();
+      sprite(at, at + 160, screen("SATURATION", "1.0"), () => {});
+      sprite(at, at + 90, screen("OVERLAY", "0.6"), () => {});
+    }
   }
   try {
     const start = performance.now();
@@ -207,6 +229,7 @@ async function shoot(event) {
 }
 
 OBR.onReady(async () => {
+  preload();
   OBR.broadcast.onMessage(PLAY, ({ data }) => { receive(data).catch(console.error); });
   await OBR.tool.create({ id: TOOL, icons: [{ icon: path("icon.svg"), label: "Атака" }], defaultMode: MODE });
   await OBR.tool.createMode({
@@ -232,6 +255,6 @@ OBR.onReady(async () => {
     id: "com.vadim.fx/menu",
     icons: [{ icon: path("icon.svg"), label: "Атаковать",
       filter: { max: 1, every: [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }] } }],
-    embed: { url: path("menu.html"), height: 92 }
+    embed: { url: path("menu.html"), height: 100 }
   });
 });

@@ -1,10 +1,34 @@
-<!doctype html><meta charset="utf-8"><style>body{margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:6px;background:transparent}
-button{flex:1;font:13px system-ui;padding:8px 2px;border:0;border-radius:6px;background:#4a4f6a;color:#fff;cursor:pointer}</style>
-<button data-k="sword">⚔ Меч</button><button data-k="bow">🏹 Лук</button><button data-k="fire">🔥 Огонь</button><button data-k="mark">🎯 Метка</button><button data-k="hadar">🐙 Хадар</button><button data-k="heal">✨ Лечение</button>
+<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:6px;background:transparent;font:13px system-ui}
+div{display:flex;gap:4px;margin-bottom:6px}button{flex:1;padding:8px 2px;border:0;border-radius:6px;background:#3a3f55;color:#fff;cursor:pointer;font:inherit}
+.on{background:#c9972f;color:#111}#acts button{background:#59618a}</style>
+<div id="tabs"></div><div id="acts"></div>
 <script type="module">
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-OBR.onReady(() => document.querySelectorAll("button").forEach(b => b.onclick = async () => {
-  const [from] = (await OBR.player.getSelection()) ?? [];
-  if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind: b.dataset.k, from }, { destination: "LOCAL" });
-}));
+const HEROES = {
+  "Валентин": [["sword", "⚔ Меч"]],
+  "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"]],
+  "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"]],
+  "Люциан": [["heal", "✨ Лечение"]]
+};
+const $ = id => document.getElementById(id);
+const make = (text, onclick) => { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; return b; };
+function show(hero) {
+  localStorage.setItem("vadim-hero", hero);
+  $("tabs").replaceChildren(...Object.keys(HEROES).map(n => {
+    const b = make(n, () => show(n));
+    if (n === hero) b.className = "on";
+    return b;
+  }));
+  $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, async () => {
+    const [from] = (await OBR.player.getSelection()) ?? [];
+    if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from }, { destination: "LOCAL" });
+  })));
+}
+OBR.onReady(async () => {
+  const [token] = await OBR.scene.items.getItems((await OBR.player.getSelection()) ?? []);
+  const name = (token?.text?.plainText || token?.name || "").toLowerCase();
+  const own = Object.keys(HEROES).find(n => name.includes(n.slice(0, 4).toLowerCase()));
+  const last = localStorage.getItem("vadim-hero");
+  show(own ?? (HEROES[last] ? last : "Валентин"));
+});
 </script>
