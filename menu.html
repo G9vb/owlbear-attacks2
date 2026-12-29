@@ -1,6 +1,6 @@
-<!doctype html><meta charset="utf-8"><style>body{margin:0;display:flex;gap:4px;padding:6px;background:transparent}
+<!doctype html><meta charset="utf-8"><style>body{margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:6px;background:transparent}
 button{flex:1;font:13px system-ui;padding:8px 2px;border:0;border-radius:6px;background:#4a4f6a;color:#fff;cursor:pointer}</style>
-<button data-k="sword">⚔ Меч</button><button data-k="bow">🏹 Лук</button><button data-k="fire">🔥 Огонь</button>
+<button data-k="sword">⚔ Меч</button><button data-k="bow">🏹 Лук</button><button data-k="fire">🔥 Огонь</button><button data-k="mark">🎯 Метка</button><button data-k="hadar">🐙 Хадар</button><button data-k="heal">✨ Лечение</button>
 <script type="module">
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 OBR.onReady(() => document.querySelectorAll("button").forEach(b => b.onclick = async () => {

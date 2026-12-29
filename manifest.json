@@ -1,6 +1,6 @@
 {
  "name": "Атаки",
- "version": "3.0.0",
+ "version": "4.0.0",
  "manifest_version": 1,
  "description": "Анимации атак со звуком",
  "icon": "/owlbear-attacks2/icon.svg",
