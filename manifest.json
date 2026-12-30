@@ -1,18 +1,15 @@
 {
  "name": "Атаки",
- "version": "11.3.0",
+ "version": "12.0.0",
  "manifest_version": 1,
  "description": "Анимации атак со звуком",
  "icon": "/owlbear-attacks2/icon.svg",
- "background_url": "/owlbear-attacks2/background.html?v=11.3.0",
+ "background_url": "/owlbear-attacks2/background.html",
  "action": {
   "title": "Атаки",
   "icon": "/owlbear-attacks2/icon.svg",
-  "popover": "/owlbear-attacks2/index.html?v=11.3.0",
+  "popover": "/owlbear-attacks2/index.html",
   "width": 320,
   "height": 380
- },
- "permissions": [
-  { "name": "autoplay", "reason": "Синхронное воспроизведение боевых звуков в комнате" }
- ]
+ }
 }

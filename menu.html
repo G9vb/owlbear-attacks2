@@ -1,15 +1,60 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <title>Атаковать</title>
-  <link rel="stylesheet" href="./token-menu.css?v=11.3.0">
-  <script type="module" src="./token-menu.js?v=11.3.0"></script>
-</head>
-<body>
-  <div id="tabs" role="group" aria-label="Персонажи"></div>
-  <div id="power" role="group" aria-label="Сила удара"></div>
-  <div id="acts" role="group" aria-label="Атаки"></div>
-  <p id="status" role="status"></p>
-</body>
-</html>
+<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:6px;background:transparent;font:13px system-ui}
+div{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}button{flex:1 1 30%;padding:8px 2px;border:0;border-radius:6px;background:#3a3f55;color:#fff;cursor:pointer;font:inherit}
+.on{background:#c9972f;color:#111}#tabs button{flex-basis:22%}#acts button{background:#59618a}</style>
+<div id="tabs"></div><div id="power"></div><div id="acts"></div>
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+const HEROES = {
+  "Валентин": [["sword", "⚔ Меч"], ["surge", "⚡ Всплеск"], ["wind", "💨 Дыхание"]],
+  "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"], ["charm", "💗 Очарование"], ["orb", "🔮 Сфера"], ["whisper", "👂 Шёпот"]],
+  "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"], ["heal", "✨ Лечение"]],
+  "Люциан": [["heal", "✨ Лечение"], ["guide", "🌟 Снаряд"], ["mace", "🔨 Булава"], ["bless", "🙏 Bless"]]
+};
+const ELEMENTS = [["orb_acid", "Кислота"], ["orb_cold", "Холод"], ["orb_fire", "Огонь"], ["orb_lightning", "Молния"], ["orb_poison", "Яд"], ["orb_thunder", "Гром"]];
+const $ = id => document.getElementById(id);
+const make = (text, onclick) => { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; return b; };
+const LEVELS = { normal: "Обычный", heavy: "Сильный", crit: "Крит" };
+let power = "normal"; // каждый раз с обычного, чтобы крит не остался случайно
+function levels() {
+  $("power").replaceChildren(...Object.entries(LEVELS).map(([k, label]) => {
+    const b = make(label, () => { power = k; levels(); });
+    if (k === power) b.className = "on";
+    return b;
+  }));
+}
+levels();
+const MONSTERS = "👹 Монстры";
+const GROUPS = {
+  "Физические": [["bow", "🏹 Лук"], ["dagger", "🗡 Кинжал"], ["bite", "🐸 Укус жабы"], ["tongue", "👅 Язык жабы"], ["zombie", "🧟 Зомби"], ["goblin", "👺 Гоблин"]],
+  "Магия": [["missiles", "❄ 3 ледяные стрелы"]]
+};
+let gm = false;
+function show(hero) {
+  localStorage.setItem("vadim-hero", hero);
+  $("tabs").replaceChildren(...[...Object.keys(HEROES), ...(gm ? [MONSTERS] : [])].map(n => {
+    const b = make(n, () => show(n));
+    if (n === hero) b.className = "on";
+    return b;
+  }));
+  const use = kind => async () => {
+    if (kind === "orb") return $("acts").replaceChildren(...ELEMENTS.map(([k, l]) => make(l, use(k))));
+    const [from] = (await OBR.player.getSelection()) ?? [];
+    if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from, power }, { destination: "LOCAL" });
+  };
+  if (hero !== MONSTERS) return $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, use(kind))));
+  $("acts").replaceChildren(...Object.entries(GROUPS).flatMap(([title, list]) => {
+    const head = document.createElement("small");
+    head.textContent = title;
+    head.style.cssText = "flex-basis:100%;color:#aaa";
+    return [head, ...list.map(([kind, label]) => make(label, use(kind)))];
+  }));
+}
+OBR.onReady(async () => {
+  gm = (await OBR.player.getRole()) === "GM";
+  const [token] = await OBR.scene.items.getItems((await OBR.player.getSelection()) ?? []);
+  const name = (token?.text?.plainText || token?.name || "").toLowerCase();
+  const own = Object.keys(HEROES).find(n => name.includes(n.slice(0, 4).toLowerCase()));
+  const last = localStorage.getItem("vadim-hero");
+  show(own ?? (HEROES[last] || (gm && last === MONSTERS) ? last : "Валентин"));
+});
+</script>
