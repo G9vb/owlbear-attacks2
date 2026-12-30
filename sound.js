@@ -61,14 +61,14 @@ function layers(power) {
     setTimeout(() => crack(0.07, 600 + Math.random() * 3000, v * 0.35), 90 + i * 55 + Math.random() * 40);
   if (power === "crit") setTimeout(() => tone(1.1, 55, 22, v * 0.8), 140);
 }
-const MOMENT = { sword: 1700, mace: 1450, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, whisper: 500, dagger: 450, bite: 900, tongue: 1100, zombie: 2900, goblin: 2100, missiles: 1350, claws: 1850, wclaws: 650, wolfbite: 1000, pounce: 1000, club: 1500, ray: 1000 };
+const MOMENT = { sword: 1700, mace: 1450, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, whisper: 500, dagger: 450, bite: 900, tongue: 1100, zombie: 2900, goblin: 2100, missiles: 1350, claws: 1850, wclaws: 650, wolfbite: 1000, pounce: 1000, club: 1500, ray: 1000, mbow: 950, cut: 800 };
 export function play(full, power = "normal") {
   out().gain.value = volume("master", 0.7);
   const id = full.split("_")[0];
-  const moment = MOMENT[{ sbow: "bow", ssword: "sword", rsword: "sword" }[id] ?? id];
+  const moment = MOMENT[{ sbow: "mbow", gbow: "mbow", rbow: "mbow", ssword: "cut", rsword: "cut" }[id] ?? id];
   if (moment) setTimeout(() => layers(power), moment);
   const [raw, element] = full.split("_");
-  const kind = { sbow: "bow", ssword: "sword", rsword: "sword" }[raw] ?? raw;
+  const kind = { sbow: "mbow", gbow: "mbow", rbow: "mbow", ssword: "cut", rsword: "cut" }[raw] ?? raw;
   // Стук костей у скелетов.
   if (raw === "sbow" || raw === "ssword") for (let i = 0; i < 7; i++) setTimeout(() => crack(0.05, 1300 + Math.random() * 900, 0.8), i * 75);
   const at = (ms, f) => setTimeout(f, ms);
@@ -97,7 +97,7 @@ export function play(full, power = "normal") {
       at(1500, () => tone(0.5, 110, 30, 0.6));
     }
   } else if (kind === "guide") {
-    tone(1.2, 400, 1200, 0.15, "triangle"); at(1200, glint);
+    sample("focus.ogg", 1.3, 0.45); at(1200, () => sample("whisper.ogg", 1.6, 0.5));
     at(1600, () => { sample(HIT + "1"); sample("smite.ogg", 1, 1.2); });
   } else if (kind === "mace") {
     at(1180, () => tone(0.3, 500, 120, 0.15, "sawtooth"));
@@ -139,6 +139,20 @@ export function play(full, power = "normal") {
     at(1490, () => { sample("blunt.ogg", 0.65, 1.8); tone(1.4, 70, 22, 1.1); crack(0.45, 250, 1.4); });
   } else if (kind === "ray") {
     at(850, () => sample("e_cold.ogg", 1, 1.3));
+  } else if (kind === "mbow") {
+    sample("creak_1.ogg", 0.85, 1); at(700, () => { crack(0.12, 1100, 1.3); tone(0.12, 160, 70, 0.5, "triangle"); });
+    at(940, () => { sample("blunt.ogg", 1.7, 0.9); crack(0.08, 2400, 0.9); });
+  } else if (kind === "cut") {
+    at(620, () => crack(0.22, 1700, 1.1)); at(790, () => { sample(HIT + "0", 0.85, 1.3); tone(0.25, 130, 50, 0.5); });
+  } else if (kind === "falselife") {
+    for (let i = 0; i < 10; i++) at(i * 100, () => crack(0.05, 1200 + i * 120, 0.6));
+    for (const t of [1300, 1560, 1900, 2160]) at(t, () => tone(0.18, 75, 40, 0.9));
+  } else if (kind === "light") {
+    sample(CURE, 1.5, 0.7); at(400, glint);
+  } else if (kind === "truestrike") {
+    sample("focus.ogg", 1.5, 0.7); at(1000, () => { tone(0.8, 1760, 1760, 0.18); tone(0.8, 2637, 2637, 0.1); });
+  } else if (kind === "hand") {
+    sample("harp.ogg", 1.5, 0.9); at(600, glint);
   } else if (kind === "surge") {
     sample("roar.ogg", 1.15, 0.9); at(650, () => { sample("smite.ogg", 0.9, 1); tone(0.6, 110, 40, 0.6); });
   } else if (kind === "mark") {

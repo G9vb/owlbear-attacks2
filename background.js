@@ -4,16 +4,19 @@ import { STYLES, SKSL } from "./impact.js";
 
 // Уровни удара: размер, стоп-кадр (мс), тряска камеры (пиксели экрана), отброс.
 // Одна анимация для разных существ.
-const ALIAS = { sbow: "bow", ssword: "sword", rsword: "sword" };
+const ALIAS = { sbow: "mbow", gbow: "mbow", rbow: "mbow", ssword: "cut", rsword: "cut" };
+const SELF = ["hadar", "wind", "surge", "falselife", "light"];
+const LIGHT = "com.vadim.fx/light", HAND = "com.vadim.fx/hand";
 // После этих атак токен остаётся там, где ударил.
-const MELEE = ["sword", "mace", "dagger", "bite", "zombie", "goblin", "claws", "wclaws", "wolfbite", "pounce", "club"];
+const MELEE = ["sword", "mace", "dagger", "bite", "zombie", "goblin", "claws", "wclaws", "wolfbite", "pounce", "club", "cut"];
 const POWER = { normal: { size: 1, stop: 40, shake: 4, push: 0.8 }, heavy: { size: 1.45, stop: 100, shake: 11, push: 1.2 },
   crit: { size: 2, stop: 190, shake: 22, push: 1.7 } };
 const SCHOOL = { sword: "steel", mace: "steel", bow: "steel", fire: "fire", orb_fire: "fire", orb_lightning: "lightning",
   orb_cold: "ice", orb_acid: "nature", orb_poison: "nature", mark: "nature", orb_thunder: "arcane", charm: "arcane",
   hadar: "necro", whisper: "necro",
   dagger: "steel", bite: "nature", tongue: "nature", zombie: "necro", goblin: "steel", missiles: "arcane",
-  claws: "necro", wclaws: "steel", wolfbite: "nature", pounce: "nature", club: "steel", ray: "ice" };
+  claws: "necro", wclaws: "steel", wolfbite: "nature", pounce: "nature", club: "steel", ray: "ice",
+  mbow: "steel", cut: "steel", falselife: "necro", light: "holy", truestrike: "arcane", hand: "arcane" };
 // Стоп-кадр: время замирает в момент попадания.
 const warp = (t, hit, stop) => !hit || t < hit ? t : Math.max(hit, t - stop);
 let shaking = false;
@@ -58,11 +61,13 @@ const curve = color => buildCurve().points([{ x: 0, y: 0 }, { x: 0, y: 0 }]).ten
 const END = { sword: 2600, bow: 3200, fire: 2900, hadar: 6200, mark: 5000, heal: 2600,
   orb: 3400, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
   dagger: 1600, bite: 2000, tongue: 2600, zombie: 4400, goblin: 3100, missiles: 2500,
-  claws: 2700, wclaws: 1600, wolfbite: 1900, pounce: 2300, club: 2600, ray: 2400 };
+  claws: 2700, wclaws: 1600, wolfbite: 1900, pounce: 2300, club: 2600, ray: 2400,
+  mbow: 1800, cut: 1800, falselife: 2800, light: 1800, truestrike: 2200, hand: 1400 };
 const HIT = { sword: 1700, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500,
   dagger: 450, bite: 900, tongue: 1100, zombie: 2900, goblin: 2100, missiles: 1350,
-  claws: 1850, wclaws: 650, wolfbite: 1000, pounce: 1000, club: 1500, ray: 1000 };
-const RELEASE = { sword: 1450, bow: 1300, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100 };
+  claws: 1850, wclaws: 650, wolfbite: 1000, pounce: 1000, club: 1500, ray: 1000,
+  mbow: 950, cut: 800 };
+const RELEASE = { sword: 1450, bow: 1300, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100, mbow: 700 };
 
 // Движение атакующего: [время, вперёд, вбок, наклон]. Всё в пикселях сцены.
 function route(kind, r, s) {
@@ -83,16 +88,18 @@ function route(kind, r, s) {
     [1750,.52*r,.12*s,20], [2100,.55*r,.1*s,12], [2600,.65*r,0,-28], [2900,r,0,32], [3400,r,0,12], [end,0,0,0]];
   if (kind === "goblin") return [[0,0,0,0], [250,-.3*s,0,-15], [650,.55*r,0,20], [850,.72*r,0,95], [1400,.74*r,0,95],
     [1650,.74*r,0,-15], [1850,.76*r,0,-20], [2100,r,0,40], [2500,r,0,0], [end,0,0,0]];
+  if (kind === "cut") return [[0,0,0,0], [300,.3*r,-.5*s,-10], [620,.75*r,.7*s,-30], [800,r,0,32], [1100,r,-.3*s,12], [end,r,0,0]];
+  if (kind === "mbow") return [[0,0,0,0], [350,-.25*s,0,-8], [rel,-.3*s,0,-12], [rel+150,-.55*s,0,8], [end,0,0,0]];
   if (kind === "claws") return [[0,0,0,0], [600,.3*r,.12*s,16], [1200,.55*r,-.12*s,-16], [1600,.6*r,0,-30], [1850,r,0,30], [2150,r,0,-25], [end,r,0,0]];
   if (kind === "wclaws") return [[0,0,0,0], [350,-.4*s,0,-12], [650,r,.3*s,22], [900,r,-.25*s,-22], [end,r,0,0]];
   if (kind === "wolfbite") return [[0,0,0,0], [500,-.9*s,.2*s,-10], [750,-.95*s,0,-18], [1000,r,0,22], [end,r,0,0]];
-  if (kind === "pounce") return [[0,0,0,0], [500,-.9*s,-.2*s,-10], [750,-.95*s,0,-18], [1000,r+.65*s,0,35], [1300,r+.65*s,0,-10], [end,r+.65*s,0,0]];
+  if (kind === "pounce") return [[0,0,0,0], [500,-.9*s,-.2*s,-10], [750,-.95*s,0,-18], [1000,r+.23*s,0,35], [1300,r+.23*s,0,-10], [end,r+.23*s,0,0]];
   if (kind === "club") return [[0,0,0,0], [700,-.6*s,0,-14], [1150,-.65*s,0,-40], [1350,.7*r,0,-22], [1500,r,0,45], [1900,r,0,30], [end,r,0,0]];
   if (kind === "bow") return [[0,0,0,0], [300,-.3*s,.8*s,-14], [600,-.7*s,-.3*s,10], [900,-.6*s,0,-8],
     [rel,-.8*s,0,-18], [rel+150,-1.3*s,0,14], [2500,-1.1*s,0,0], [end,0,0,0]];
   // Заклинатели: медленный замах, плавный выпад, без прыжков по сторонам.
   if (["fire", "orb", "guide", "missiles", "ray"].includes(kind)) return [[0,0,0,0], [rel-150,-.35*s,0,-9], [rel+150,.3*s,0,10], [rel+600,.05*s,0,0], [end,0,0,0]];
-  if (["hadar", "surge", "wind"].includes(kind)) {
+  if (["hadar", "surge", "wind", "falselife", "light", "truestrike", "hand"].includes(kind)) {
     const t = rel > 1000 ? rel : 800;
     return [[0,0,0,0], [t,-.12*s,0,-7], [t+350,.2*s,0,9], [t+1100,0,0,0], [end,0,0,0]];
   }
@@ -120,7 +127,7 @@ function motion(kind, ms, dir, s, reach) {
       : kind === "wolfbite" || kind === "pounce" ? 1.6 * Math.sin(Math.PI * part(ms, 750, 1000))
       : kind === "club" ? 1.8 * Math.sin(Math.PI * part(ms, 1150, 1500))
       : kind === "tongue" ? -0.8 * Math.sin(Math.PI * part(ms, 100, 1000)) : 0 },
-    b: kind === "pounce" ? { shift: 0, side: 0, tilt: 90 * ease(part(ms, 1000, 1250)) } : kind === "tongue" ? { shift: -reach * ease(part(ms, 1500, 2250)), side: 0, tilt: 12 * Math.sin(part(ms, 1100, 2300) * 16) } : { shift: s * 0.7 * shock + (shock ? Math.sin(h * 45) * s * 0.08 * (1 - h) : 0), side: 0,
+    b: kind === "pounce" ? { shift: 0, side: 0, tilt: (Math.cos(dir) >= 0 ? 90 : -90) * ease(part(ms, 1000, 1250)) } : kind === "tongue" ? { shift: -reach * ease(part(ms, 1500, 2250)), side: 0, tilt: 12 * Math.sin(part(ms, 1100, 2300) * 16) } : { shift: s * 0.7 * shock + (shock ? Math.sin(h * 45) * s * 0.08 * (1 - h) : 0), side: 0,
          tilt: (Math.cos(dir) >= 0 ? 32 : -32) * shock * Math.cos(h * 14) }
   };
 }
@@ -241,9 +248,9 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     } else if (element === "cold") {
       sprite(850, 2700, long("frost", 1280, 320), along);
     } else if (element === "fire") {
-      boom("explosion", 800, 2.75);
+      boom("explosion", 800, 1.7);
     } else if (element === "acid") {
-      boom("splash", 400, 3.2);
+      boom("splash", 400, 2);
     } else if (element === "poison") {
       // Плавный ядовитый туман вместо рваной анимации.
       for (let n = 0; n < 12; n++) sprite(n * 60, hit + n * 30, () => png("puff_poison"), (it, ms) => {
@@ -252,7 +259,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
       });
       for (let n = 0; n < 9; n++) sprite(hit, END.orb, () => png("puff_poison"), (it, ms) => {
         const t = ease(part(ms, hit, END.orb));
-        place(it, polar(b, n * 0.7, s * 1.1 * t * (n ? 1 : 0)), sq(s * (1 + 1.4 * t) * (1 - part(ms, END.orb - 250, END.orb)), 256), undefined, t + n);
+        place(it, polar(b, n * 0.7, s * 0.7 * t * (n ? 1 : 0)), sq(s * (0.6 + 0.8 * t) * (1 - part(ms, END.orb - 250, END.orb)), 256), undefined, t + n);
       });
     } else {
       // Ударные волны расходятся из центра цели.
@@ -357,6 +364,56 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     sprite(850, 2300, () => item("frost.webm", "video/webm", 1280, 320, { x: 160, y: 160 }),
       it => place(it, a, dist / (4.8 * dpi), s / dpi * 2, dir));
     glint(700, polar(a, dir, s * 0.6));
+  } else if (kind === "mbow") {
+    const rel = RELEASE.mbow, front = polar(a, dir, s * 0.5);
+    const nock = ms => polar(front, dir, -s * 0.2 - (ms < rel ? s * 0.4 * ease(part(ms, 100, 600)) : 0));
+    const arrow = ms => { const p = part(ms, rel, HIT.mbow);
+      return ms < rel ? polar(nock(ms), dir, s * 0.6) : polar(mix(front, b, p), dir + 1.5708, -Math.sin(Math.PI * p) * s * 0.5); };
+    sprite(0, rel + 250, () => png("bow2"), it => place(it, front, sq(s * 1.15, 256), undefined, dir));
+    sprite(0, rel + 250, () => curve("#8d8270"), (it, ms) => {
+      const root = polar(front, dir, -s * 0.15);
+      it.points = [polar(root, dir - 1.5708, s * 0.74), nock(ms), polar(root, dir + 1.5708, s * 0.74)];
+    });
+    sprite(0, HIT.mbow + 500, () => png("arrow2"), (it, ms) => place(it, arrow(ms), sq(s, 256), undefined, dir));
+    spray(b);
+  } else if (kind === "cut") {
+    const angle = ms => dir + 1.9 - 3.1 * part(ms, 640, 820) ** 2 + 0.5 * ease(part(ms, 0, 600));
+    sprite(0, 1300, () => png("cleaver"), (it, ms) =>
+      place(it, polar(here(ms), angle(ms), s * 0.65), sq(s * 1.1 * (1 - part(ms, 1100, 1300)), 256), undefined, angle(ms)));
+    sprite(660, 1100, () => curve("#e8d8c8"), (it, ms) => {
+      const end = Math.min(ms, 820), c = here(ms);
+      it.points = Array.from({ length: 10 }, (_, i) => polar(c, angle(660 + (end - 660) * i / 9), s * 1.15));
+      it.style.strokeWidth = s * 0.14 * (1 - part(ms, 850, 1100));
+    });
+    spray(b);
+  } else if (kind === "falselife") {
+    // Кости слетаются, складываются в сердце и впитываются.
+    for (let n = 0; n < 12; n++) sprite(n * 60, 1300, () => png("bone"), (it, ms) => {
+      const p = ease(part(ms, n * 60, 1250)), angle = n * 0.5236 + p * 3;
+      place(it, polar(a, angle, s * 2.2 * (1 - p)), sq(s * 0.7 * (1 - p * 0.6), 256), undefined, angle * 2);
+    });
+    sprite(1100, END.falselife, () => png("heart"), (it, ms) => {
+      const beat = 1 + 0.18 * Math.max(0, Math.sin((ms - 1100) / 90)) ** 6;
+      const size = s * 1.5 * ease(part(ms, 1100, 1500)) * (1 - ease(part(ms, 2300, 2800)));
+      place(it, { x: a.x, y: a.y - s * 0.9 * (1 - ease(part(ms, 2200, 2800))) }, sq(size * beat, 256));
+    });
+  } else if (kind === "light") {
+    sprite(0, END.light, () => png("glint"), (it, ms) => place(it, a, sq(s * 1.2 * Math.sin(Math.PI * part(ms, 0, 500)), 256), undefined, ms / 200));
+    sprite(400, END.light, () => png("glow"), (it, ms) => place(it, a, sq(s * 3 * ease(part(ms, 400, 1100)) * (1 - part(ms, 1500, 1800)), 256)));
+  } else if (kind === "truestrike") {
+    const above = { x: a.x, y: a.y - s };
+    sprite(0, 1100, () => png("eye"), (it, ms) => place(it, above, sq(s * 1.3 * ease(part(ms, 0, 350)) * (1 - part(ms, 900, 1100)), 256)));
+    sprite(700, 1500, () => curve("#a8e4ff"), (it, ms) => {
+      it.points = [above, mix(above, b, ease(part(ms, 700, 1000)))];
+      it.style.strokeWidth = s * 0.07 * (1 - part(ms, 1200, 1500));
+    });
+    sprite(1000, END.truestrike, () => png("glint"), (it, ms) => place(it, b, sq(s * (1.8 - 1.2 * ease(part(ms, 1000, 1700))) * (1 - part(ms, 1900, 2200)), 256), undefined, 0.785));
+  } else if (kind === "hand") {
+    for (let n = 0; n < 8; n++) sprite(0, 900, () => png("orb_cold"), (it, ms) => {
+      const p = ease(part(ms, 0, 900));
+      place(it, polar(a, n * 0.785 + p * 4, s * 1.4 * (1 - p)), sq(s * 0.45 * (1 - p), 256));
+    });
+    sprite(600, END.hand, () => png("ring_thunder"), (it, ms) => place(it, a, sq(s * 2.2 * ease(part(ms, 600, 1400)) * (1 - part(ms, 1100, 1400)), 256)));
   } else if (kind === "surge") {
     // Золотая аура: искры поднимаются вверх, затем волна силы.
     for (let n = 0; n < 16; n++) sprite(n * 90, n * 90 + 800, () => png("puff_gold"), (it, ms) => {
@@ -409,7 +466,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     (it, ms) => { it.uniforms[0].value = Math.max(0.03, part(ms, from, from + length)); });
   const moment = HIT[kind] ?? 500, strong = power === "crit";
   for (const spot of kind === "hadar" || kind === "bless" ? around : [b]) {
-    const shrink = ["fire", "charm"].includes(kind) || element === "fire" || element === "thunder" ? 0.5 : 1;
+    const shrink = ["fire", "charm"].includes(kind) || ["fire", "thunder", "acid", "poison"].includes(element) ? 0.4 : 1;
     burst(spot, moment, kind === "orb" ? 1500 : strong ? 900 : 700, s * 4.6 * level.size * shrink);
     if (strong) burst(spot, moment + 140, 800, s * 9 * shrink);
   }
@@ -434,7 +491,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
 }
 
 // Токены двигаются временно и сами возвращаются на место.
-async function moveTokens(kind, tokens, centers, s, power) {
+async function moveTokens(kind, tokens, centers, s, power, lane = 0) {
   const level = POWER[power] ?? POWER.normal;
   const [update, stop] = await OBR.interaction.startItemInteraction(tokens);
   try {
@@ -446,6 +503,7 @@ async function moveTokens(kind, tokens, centers, s, power) {
         const to = centers[i || 1];
         const dir = Math.atan2(to.y - centers[0].y, to.x - centers[0].x);
         const m = motion(kind, ms, dir, s, reach), p = i ? m.b : m.a;
+        if (!i && MELEE.includes(kind)) m.a.side += lane * ease(part(ms, 0, HIT[kind]));
         token.position = moved(tokens[i].position, dir, i ? kind === "tongue" || kind === "pounce" ? p : { ...p, shift: p.shift * (kind === "club" ? 1.9 : level.push) } : p);
         token.rotation = tokens[i].rotation + p.tilt;
         const k = 1 + 0.2 * (p.hop ?? 0);
@@ -454,18 +512,18 @@ async function moveTokens(kind, tokens, centers, s, power) {
       await new Promise(r => setTimeout(r, 30));
     }
     // Язык действительно перетаскивает цель: сохраняем новое место.
-    if (kind === "tongue") {
+    if (kind === "tongue" && tokens[1]) {
       const dir = Math.atan2(centers[1].y - centers[0].y, centers[1].x - centers[0].x);
       await OBR.scene.items.updateItems([tokens[1].id], list => { list[0].position = polar(tokens[1].position, dir, -reach); });
     } else if (MELEE.includes(kind)) {
       const dir = Math.atan2(centers[1].y - centers[0].y, centers[1].x - centers[0].x);
       const last = frames(kind, reach, s).at(-1);
       await OBR.scene.items.updateItems([tokens[0].id], list => {
-        list[0].position = polar(tokens[0].position, dir, last[1]);
+        list[0].position = moved(tokens[0].position, dir, { shift: last[1], side: lane });
         if (kind === "pounce") list[0].zIndex = Date.now();
       });
       // Прыжок волка: цель остаётся лежать.
-      if (kind === "pounce") await OBR.scene.items.updateItems([tokens[1].id], list => { list[0].rotation = tokens[1].rotation + 90; });
+      if (kind === "pounce" && tokens[1]) await OBR.scene.items.updateItems([tokens[1].id], list => { list[0].rotation = tokens[1].rotation + (Math.cos(dir) >= 0 ? 90 : -90); });
     }
   } finally {
     stop();
@@ -475,7 +533,7 @@ async function moveTokens(kind, tokens, centers, s, power) {
 const boundsOf = id => OBR.scene.items.getItemBounds([id]);
 const characters = () => OBR.scene.items.getItems(i => i.type === "IMAGE" && ["CHARACTER", "MOUNT"].includes(i.layer));
 let recent = "";
-async function receive({ kind: full, from, to, by, more, power = "normal" }) {
+async function receive({ kind: full, from, to, by, more, power = "normal", follow = false, lane = 0 }) {
   // Защита от двойного запуска.
   const key = full + from + to;
   if (key === recent) return;
@@ -484,6 +542,11 @@ async function receive({ kind: full, from, to, by, more, power = "normal" }) {
   const [raw, element] = full.split("_");
   const kind = ALIAS[raw] ?? raw;
   const all = await characters();
+  if (kind === "hand") {
+    const dpi = await OBR.scene.grid.getDpi();
+    setTimeout(async () => { if (popupAt < Date.now() - 200) { await audio().resume().catch(() => {}); if (audio().state === "running") play(full); } }, 40);
+    return effect(kind, more, more, dpi, dpi, [], undefined, "normal");
+  }
   const caster = all.find(t => t.id === from), target = all.find(t => t.id === to);
   if (!caster || !target) return;
   const gm = (await OBR.player.getRole()) === "GM";
@@ -507,13 +570,13 @@ async function receive({ kind: full, from, to, by, more, power = "normal" }) {
   }
   const heard = Date.now();
   setTimeout(async () => {
-    if (popupAt >= heard - 100) return;
+    if (follow || popupAt >= heard - 100) return;
     await audio().resume().catch(() => {});
     if (audio().state === "running") play(full, power);
   }, 40);
   if (by === OBR.player.id) {
     const fallback = { x: a.center.x + 1, y: a.center.y };
-    moveTokens(kind, [caster, ...victims], [a.center, ...(centers.length ? centers : [fallback])], s, power).catch(console.error);
+    moveTokens(kind, follow ? [caster] : [caster, ...victims], [a.center, ...(centers.length ? centers : [fallback])], s, power, lane).catch(console.error);
   }
   if (HIT[kind]) setTimeout(() => shake((POWER[power] ?? POWER.normal).shake).catch(console.error), HIT[kind] + 40);
   await effect(kind, a.center, b.center, s, dpi, centers, element, power);
@@ -545,11 +608,59 @@ function drawLine(to) {
     } else await OBR.scene.local.updateItems([line], list => { list[0].points = points; });
   }).catch(console.error);
 }
+// Несколько атакующих: каждый получает свою полосу подхода.
+async function launch(message) {
+  const froms = message.froms;
+  const s = froms.length > 1 ? (await boundsOf(message.to)).width : 0;
+  for (const [i, from] of froms.entries()) {
+    await OBR.broadcast.sendMessage(PLAY, { ...message, from, follow: i > 0, lane: (i - (froms.length - 1) / 2) * s * 1.05 }, { destination: "ALL" });
+    if (i < froms.length - 1) await new Promise(r => setTimeout(r, 160));
+  }
+}
+// Волшебная рука: настоящий токен, которым владеет призвавший.
+async function summon(point) {
+  const spot = await OBR.scene.grid.snapPosition(point, 1, false, true);
+  const dpi = await OBR.scene.grid.getDpi(), me = OBR.player.id;
+  const old = await OBR.scene.items.getItems(i => i.metadata[HAND] === me);
+  if (old.length) await OBR.scene.items.updateItems(old.map(i => i.id), list => { list[0].position = spot; });
+  else await OBR.scene.items.addItems([buildImage(
+    { url: new URL("hand.png", location.href).href, width: 256, height: 256, mime: "image/png" },
+    { dpi: 256, offset: { x: 128, y: 128 } }
+  ).position(spot).layer("CHARACTER").name("Волшебная рука").metadata({ [HAND]: me }).build()]);
+  await OBR.broadcast.sendMessage(PLAY, { kind: "hand", from: "hand", to: "hand", more: spot }, { destination: "ALL" });
+}
+// Свет остаётся на токене, пока его не применят повторно.
+async function syncLights() {
+  if (!(await OBR.scene.isReady())) return;
+  const lit = await OBR.scene.items.getItems(i => i.metadata[LIGHT] && i.visible);
+  const drawn = await OBR.scene.local.getItems(i => i.metadata[LIGHT]);
+  const stale = drawn.filter(d => !lit.some(t => t.id === d.attachedTo));
+  if (stale.length) await OBR.scene.local.deleteItems(stale.map(i => i.id));
+  const dpi = await OBR.scene.grid.getDpi();
+  const fresh = lit.filter(t => !drawn.some(d => d.attachedTo === t.id)).map(t => buildImage(
+    { url: new URL("glow.png", location.href).href, width: 256, height: 256, mime: "image/png" },
+    { dpi: 256, offset: { x: 128, y: 128 } }
+  ).position(t.position).scale({ x: 4, y: 4 }).attachedTo(t.id).disableAttachmentBehavior(["SCALE", "ROTATION"])
+    .layer("DRAWING").locked(true).disableHit(true).metadata({ [LIGHT]: true }).build());
+  if (fresh.length) await OBR.scene.local.addItems(fresh);
+}
+let lights = Promise.resolve();
+const refreshLights = () => { lights = lights.then(syncLights).catch(console.error); };
+
 async function shoot(event) {
   if (!aim || busy) return;
   busy = true;
+  if (aim.kind === "hand") {
+    aim = null;
+    await summon(event.pointerPosition).catch(() => OBR.notification.show("Нет прав на создание токена.", "ERROR"));
+    await drawing;
+    await clearLine();
+    await OBR.tool.activateTool("rodeo.owlbear.tool/move");
+    busy = false;
+    return;
+  }
   const target = await tokenAt(event.pointerPosition);
-  let ready = target && (["heal", "bless"].includes(aim.kind) || target.id !== aim.from);
+  let ready = target && (["heal", "bless"].includes(aim.kind) || !aim.froms.includes(target.id));
   if (ready && aim.kind === "bless") {
     // До трёх целей; повторный щелчок по выбранной — наложить на меньшее число.
     const more = (aim.more ??= []);
@@ -563,7 +674,7 @@ async function shoot(event) {
     aim = null;
     await drawing;
     await clearLine();
-    await OBR.broadcast.sendMessage(PLAY, message, { destination: "ALL" });
+    await launch(message);
     await OBR.tool.activateTool("rodeo.owlbear.tool/move");
   }
   if (!target) {
@@ -577,6 +688,9 @@ async function shoot(event) {
 
 OBR.onReady(async () => {
   preload();
+  OBR.scene.items.onChange(refreshLights);
+  OBR.scene.onReadyChange(ready => { if (ready) refreshLights(); });
+  refreshLights();
   OBR.broadcast.onMessage(PLAY, ({ data }) => { receive(data).catch(console.error); });
   await OBR.tool.create({ id: TOOL, icons: [{ icon: path("icon.svg"), label: "Атака" }], defaultMode: MODE });
   await OBR.tool.createMode({
@@ -589,9 +703,13 @@ OBR.onReady(async () => {
     onDeactivate: () => { aim = null; drawing.then(clearLine); }
   });
   OBR.broadcast.onMessage("com.vadim.fx/aim", async ({ data }) => {
-    if (["hadar", "wind", "surge"].includes(data.kind)) {
+    if (data.kind === "light") {
+      await OBR.scene.items.updateItems([data.from], list => { list[0].metadata[LIGHT] = !list[0].metadata[LIGHT]; });
+    }
+    if (SELF.includes(data.kind)) {
       await OBR.player.deselect();
-      return OBR.broadcast.sendMessage(PLAY, { ...data, to: data.from, by: OBR.player.id }, { destination: "ALL" });
+      for (const [i, from] of data.froms.entries()) await OBR.broadcast.sendMessage(PLAY, { ...data, from, to: from, by: OBR.player.id, follow: i > 0 }, { destination: "ALL" });
+      return;
     }
     await OBR.tool.activateTool(TOOL);
     aim = data;
@@ -601,7 +719,7 @@ OBR.onReady(async () => {
   OBR.contextMenu.create({
     id: "com.vadim.fx/menu",
     icons: [{ icon: path("icon.svg"), label: "Атаковать",
-      filter: { max: 1, every: [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }] } }],
+      filter: { every: [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }] } }],
     embed: { url: path("menu.html"), height: 270 }
   });
 });

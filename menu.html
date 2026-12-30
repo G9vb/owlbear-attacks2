@@ -6,7 +6,8 @@ div{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}button{flex:1 1 30%;pa
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 const HEROES = {
   "Валентин": [["sword", "⚔ Меч"], ["surge", "⚡ Всплеск"], ["wind", "💨 Дыхание"]],
-  "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"], ["charm", "💗 Очарование"], ["orb", "🔮 Сфера"], ["whisper", "👂 Шёпот"]],
+  "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"], ["charm", "💗 Очарование"], ["orb", "🔮 Сфера"], ["whisper", "👂 Шёпот"],
+    ["falselife", "🫀 Ложная жизнь"], ["light", "💡 Свет"], ["truestrike", "👁 Меткий удар"], ["hand", "✋ Волш. рука"]],
   "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"], ["heal", "✨ Лечение"]],
   "Люциан": [["heal", "✨ Лечение"], ["guide", "🌟 Снаряд"], ["mace", "🔨 Булава"], ["bless", "🙏 Bless"]]
 };
@@ -25,11 +26,11 @@ function levels() {
 levels();
 const MONSTERS = "👹 Монстры";
 const GROUPS = {
-  "Гоблины": [["bow", "🏹 Лук"], ["dagger", "🗡 Кинжал"], ["goblin", "👺 Наскок"]],
+  "Гоблины": [["gbow", "🏹 Лук"], ["dagger", "🗡 Кинжал"], ["goblin", "👺 Наскок"]],
   "Жаба": [["bite", "🐸 Укус"], ["tongue", "👅 Язык"]],
   "Нежить": [["zombie", "🧟 Укус зомби"], ["claws", "✋ Когти зомби"], ["sbow", "🏹 Лук скелета"], ["ssword", "⚔ Меч скелета"],
     ["missiles", "✨ Волшебные стрелы"], ["ray", "❄ Ледяной луч"]],
-  "Разбойники": [["bow", "🏹 Лучник"], ["rsword", "⚔ Мечник"], ["club", "🪵 Громила"]],
+  "Разбойники": [["rbow", "🏹 Лучник"], ["rsword", "⚔ Мечник"], ["club", "🪵 Громила"]],
   "Волки": [["wolfbite", "🐺 Укус"], ["wclaws", "🐾 Лапы"], ["pounce", "🐺 Прыжок: повалил"]]
 };
 let group = "Гоблины";
@@ -43,8 +44,9 @@ function show(hero) {
   }));
   const use = kind => async () => {
     if (kind === "orb") return $("acts").replaceChildren(...ELEMENTS.map(([k, l]) => make(l, use(k))));
-    const [from] = (await OBR.player.getSelection()) ?? [];
-    if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from, power }, { destination: "LOCAL" });
+    const selected = (await OBR.player.getSelection()) ?? [];
+    const froms = gm ? selected : selected.slice(0, 1);
+    if (froms.length) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from: froms[0], froms, power }, { destination: "LOCAL" });
   };
   if (hero !== MONSTERS) return $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, use(kind))));
   const open = name => {
