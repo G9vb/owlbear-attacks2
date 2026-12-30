@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><style>body{margin:0;padding:6px;background:transparent;font:13px system-ui}
 div{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}button{flex:1 1 30%;padding:8px 2px;border:0;border-radius:6px;background:#3a3f55;color:#fff;cursor:pointer;font:inherit}
-.on{background:#c9972f;color:#111}#tabs button{flex-basis:22%}#acts button{background:#59618a}</style>
+.on{background:#c9972f;color:#111}#tabs button{flex-basis:22%}#acts button{background:#59618a}#acts button.on{background:#c9972f}</style>
 <div id="tabs"></div><div id="power"></div><div id="acts"></div>
 <script type="module">
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
@@ -25,9 +25,14 @@ function levels() {
 levels();
 const MONSTERS = "👹 Монстры";
 const GROUPS = {
-  "Физические": [["bow", "🏹 Лук"], ["dagger", "🗡 Кинжал"], ["bite", "🐸 Укус жабы"], ["tongue", "👅 Язык жабы"], ["zombie", "🧟 Зомби"], ["goblin", "👺 Гоблин"]],
-  "Магия": [["missiles", "❄ 3 ледяные стрелы"]]
+  "Гоблины": [["bow", "🏹 Лук"], ["dagger", "🗡 Кинжал"], ["goblin", "👺 Наскок"]],
+  "Жаба": [["bite", "🐸 Укус"], ["tongue", "👅 Язык"]],
+  "Нежить": [["zombie", "🧟 Укус зомби"], ["claws", "✋ Когти зомби"], ["sbow", "🏹 Лук скелета"], ["ssword", "⚔ Меч скелета"],
+    ["missiles", "✨ Волшебные стрелы"], ["ray", "❄ Ледяной луч"]],
+  "Разбойники": [["bow", "🏹 Лучник"], ["rsword", "⚔ Мечник"], ["club", "🪵 Громила"]],
+  "Волки": [["wolfbite", "🐺 Укус"], ["wclaws", "🐾 Лапы"], ["pounce", "🐺 Прыжок: повалил"]]
 };
+let group = "Гоблины";
 let gm = false;
 function show(hero) {
   localStorage.setItem("vadim-hero", hero);
@@ -42,12 +47,21 @@ function show(hero) {
     if (from) OBR.broadcast.sendMessage("com.vadim.fx/aim", { kind, from, power }, { destination: "LOCAL" });
   };
   if (hero !== MONSTERS) return $("acts").replaceChildren(...HEROES[hero].map(([kind, label]) => make(label, use(kind))));
-  $("acts").replaceChildren(...Object.entries(GROUPS).flatMap(([title, list]) => {
-    const head = document.createElement("small");
-    head.textContent = title;
-    head.style.cssText = "flex-basis:100%;color:#aaa";
-    return [head, ...list.map(([kind, label]) => make(label, use(kind)))];
-  }));
+  const open = name => {
+    group = name;
+    localStorage.setItem("vadim-group", name);
+    const head = Object.keys(GROUPS).map(n => {
+      const button = make(n, () => open(n));
+      button.style.flexBasis = "18%";
+      if (n === name) button.className = "on";
+      return button;
+    });
+    const line = document.createElement("small");
+    line.style.flexBasis = "100%";
+    $("acts").replaceChildren(...head, line, ...GROUPS[name].map(([kind, label]) => make(label, use(kind))));
+  };
+  const saved = localStorage.getItem("vadim-group");
+  open(GROUPS[saved] ? saved : group);
 }
 OBR.onReady(async () => {
   gm = (await OBR.player.getRole()) === "GM";
