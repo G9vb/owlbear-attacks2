@@ -1,10 +1,14 @@
-import OBR, { buildImage, buildCurve, buildEffect } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+import OBR, { buildImage, buildCurve, buildEffect, buildShape } from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 import { audio, play, preload } from "./sound.js";
 import { STYLES, SKSL } from "./impact.js";
 
 // Уровни удара: размер, стоп-кадр (мс), тряска камеры (пиксели экрана), отброс.
 // Одна анимация для разных существ.
 const ALIAS = { sbow: "mbow", gbow: "mbow", rbow: "mbow", ssword: "cut", rsword: "cut" };
+const STATUS = "com.vadim.fx/status";
+const POINT = ["hand", "burning", "faerie"];
+const ANY = ["heal", "bless", "hword", "sfaith", "ward"];
+const ICON = { mark: "reticle", charm: "love", sfaith: "shield" };
 const SELF = ["hadar", "wind", "surge", "falselife", "light"];
 const LIGHT = "com.vadim.fx/light", HAND = "com.vadim.fx/hand";
 // После этих атак токен остаётся там, где ударил.
@@ -15,7 +19,7 @@ const SCHOOL = { sword: "steel", mace: "steel", bow: "steel", fire: "fire", orb_
   orb_cold: "ice", orb_acid: "nature", orb_poison: "nature", mark: "nature", orb_thunder: "arcane", charm: "arcane",
   hadar: "necro", whisper: "necro",
   dagger: "steel", bite: "nature", tongue: "nature", zombie: "necro", goblin: "steel", missiles: "arcane",
-  claws: "necro", wclaws: "steel", wolfbite: "nature", pounce: "nature", club: "steel", ray: "ice",
+  claws: "necro", wclaws: "steel", wolfbite: "nature", pounce: "nature", club: "steel", ray: "ice", burning: "fire", faerie: "arcane",
   mbow: "steel", cut: "steel", falselife: "necro", light: "holy", truestrike: "arcane", hand: "arcane" };
 // Стоп-кадр: время замирает в момент попадания.
 const warp = (t, hit, stop) => !hit || t < hit ? t : Math.max(hit, t - stop);
@@ -62,11 +66,11 @@ const END = { sword: 2600, bow: 3200, fire: 2900, hadar: 6200, mark: 5000, heal:
   orb: 3400, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
   dagger: 1600, bite: 2000, tongue: 2600, zombie: 4400, goblin: 3100, missiles: 2500,
   claws: 2700, wclaws: 1600, wolfbite: 1900, pounce: 2300, club: 2600, ray: 2400,
-  mbow: 1800, cut: 1800, falselife: 2800, light: 1800, truestrike: 2200, hand: 1400 };
+  mbow: 1800, cut: 1800, dawn: 3600, ward: 1500, burning: 2200, faerie: 1800, hword: 2000, sfaith: 2400, falselife: 2800, light: 1800, truestrike: 2200, hand: 1400 };
 const HIT = { sword: 1700, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, mace: 1450, whisper: 500,
   dagger: 450, bite: 900, tongue: 1100, zombie: 2900, goblin: 2100, missiles: 1350,
   claws: 1850, wclaws: 650, wolfbite: 1000, pounce: 1000, club: 1500, ray: 1000,
-  mbow: 950, cut: 800 };
+  mbow: 950, cut: 800, dawn: 1700, ward: 350, burning: 900 };
 const RELEASE = { sword: 1450, bow: 1300, fire: 1550, hadar: 2800, orb: 1100, guide: 1200, mace: 1250, whisper: 100, mbow: 700 };
 
 // Движение атакующего: [время, вперёд, вбок, наклон]. Всё в пикселях сцены.
@@ -99,7 +103,7 @@ function route(kind, r, s) {
     [rel,-.8*s,0,-18], [rel+150,-1.3*s,0,14], [2500,-1.1*s,0,0], [end,0,0,0]];
   // Заклинатели: медленный замах, плавный выпад, без прыжков по сторонам.
   if (["fire", "orb", "guide", "missiles", "ray"].includes(kind)) return [[0,0,0,0], [rel-150,-.35*s,0,-9], [rel+150,.3*s,0,10], [rel+600,.05*s,0,0], [end,0,0,0]];
-  if (["hadar", "surge", "wind", "falselife", "light", "truestrike", "hand"].includes(kind)) {
+  if (["hadar", "surge", "wind", "falselife", "light", "truestrike", "hand", "dawn", "ward", "burning", "faerie", "hword", "sfaith"].includes(kind)) {
     const t = rel > 1000 ? rel : 800;
     return [[0,0,0,0], [t,-.12*s,0,-7], [t+350,.2*s,0,9], [t+1100,0,0,0], [end,0,0,0]];
   }
@@ -414,6 +418,47 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
       place(it, polar(a, n * 0.785 + p * 4, s * 1.4 * (1 - p)), sq(s * 0.45 * (1 - p), 256));
     });
     sprite(600, END.hand, () => png("ring_thunder"), (it, ms) => place(it, a, sq(s * 2.2 * ease(part(ms, 600, 1400)) * (1 - part(ms, 1100, 1400)), 256)));
+  } else if (kind === "dawn" || kind === "sfaith") {
+    // Луч с неба.
+    const spot = kind === "dawn" ? a : b;
+    sprite(0, kind === "dawn" ? 1900 : 1500, () => png("beam"), (it, ms) => {
+      const k = ease(part(ms, 0, 400)) * (1 - part(ms, kind === "dawn" ? 1500 : 1100, kind === "dawn" ? 1900 : 1500));
+      place(it, { x: spot.x, y: spot.y - s * 4 }, sq(s * 2.6 * k, 256), sq(s * 6.6, 256));
+    });
+    glint(350, spot);
+    if (kind === "dawn") {
+      // Волна света на 9 метров (6 клеток во все стороны).
+      for (const d of [0, 180, 360]) sprite(1400 + d, 2800 + d, () => png("ring_gold"), (it, ms) => {
+        const t = part(ms, 1400 + d, 2800 + d);
+        place(it, a, sq(dpi * 13 * ease(t) * (1 - t ** 5) / 1.4, 256));
+      });
+      sprite(1400, 2800, () => png("glow"), (it, ms) => { const t = part(ms, 1400, 2800);
+        place(it, a, sq(dpi * 12 * ease(t) * (1 - t) / 0.9, 256)); });
+    } else {
+      sprite(700, END.sfaith, () => png("shield"), (it, ms) =>
+        place(it, { x: b.x, y: b.y - s * 1.5 * (1 - ease(part(ms, 700, 1500))) }, sq(s * 1.5 * ease(part(ms, 700, 1100)) * (1 - part(ms, 2100, 2400)), 256)));
+    }
+  } else if (kind === "ward") {
+    sprite(0, 900, () => png("glint"), (it, ms) => place(it, b, sq(s * 4 * Math.sin(Math.PI * part(ms, 0, 900)), 256), undefined, ms / 600));
+    sprite(100, 1100, () => png("glow"), (it, ms) => place(it, b, sq(s * 3 * Math.sin(Math.PI * part(ms, 100, 1100)), 256)));
+  } else if (kind === "burning") {
+    // Конус 15 футов: три клетки, расширяется от рук.
+    for (let n = 0; n < 42; n++) {
+      const start = 250 + n * 22, turn = ((n * 0.618) % 1 - 0.5) * 0.93, far = dpi * (2.3 + ((n * 0.37) % 1) * 0.8);
+      sprite(start, start + 700, () => png("orb_fire"), (it, ms) => {
+        const t = part(ms, start, start + 700);
+        place(it, polar(a, dir + turn, s * 0.45 + far * ease(t)), sq((s * 0.3 + dpi * 1.1 * t) * (1 - t ** 3), 256), undefined, n);
+      });
+    }
+  } else if (kind === "faerie") {
+    sprite(0, END.faerie, () => png("orb_arcane"), (it, ms) => place(it, mix(a, b, ease(part(ms, 0, 700))), sq(s * 0.7 * (1 - part(ms, 700, 900)), 256)));
+    sprite(700, END.faerie, () => png("faerie"), (it, ms) => place(it, b, sq(dpi * 4 * ease(part(ms, 700, 1400)) / 1.4, 256)));
+  } else if (kind === "hword") {
+    for (let i = 5; i >= 0; i--) sprite(150 + i * 30, 950 + i * 30, () => png(i ? "puff_gold" : "glint"), (it, ms) => {
+      const p = part(ms - i * 40, 150, 950);
+      place(it, polar(mix(a, b, p), dir + 1.5708, Math.sin(Math.PI * p) * s), sq(s * (1.1 - i * 0.13), 256), undefined, ms / 150);
+    });
+    sprite(900, END.hword, () => center("heal", 400), it => place(it, b, sq(s * 2.4, 400)));
   } else if (kind === "surge") {
     // Золотая аура: искры поднимаются вверх, затем волна силы.
     for (let n = 0; n < 16; n++) sprite(n * 90, n * 90 + 800, () => png("puff_gold"), (it, ms) => {
@@ -443,7 +488,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
   }
   if (HIT[kind]) {
     const at = HIT[kind];
-    for (const victim of kind === "hadar" ? around : [b]) {
+    for (const victim of kind === "hadar" || kind === "dawn" ? around : kind === "burning" || kind === "ward" ? [] : [b]) {
       sprite(at, at + 240, () => png("impact"), (it, ms) =>
         place(it, victim, sq(s * (1.6 + 2 * ease(part(ms, at, at + 240))), 256), undefined, 0.2));
     }
@@ -465,7 +510,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
       .layer("POINTER").locked(true).disableHit(true).build(),
     (it, ms) => { it.uniforms[0].value = Math.max(0.03, part(ms, from, from + length)); });
   const moment = HIT[kind] ?? 500, strong = power === "crit";
-  for (const spot of kind === "hadar" || kind === "bless" ? around : [b]) {
+  for (const spot of kind === "hadar" || kind === "bless" || kind === "dawn" ? around : ["burning", "faerie"].includes(kind) ? [] : [b]) {
     const shrink = ["fire", "charm"].includes(kind) || ["fire", "thunder", "acid", "poison"].includes(element) ? 0.4 : 1;
     burst(spot, moment, kind === "orb" ? 1500 : strong ? 900 : 700, s * 4.6 * level.size * shrink);
     if (strong) burst(spot, moment + 140, 800, s * 9 * shrink);
@@ -564,10 +609,15 @@ async function receive({ kind: full, from, to, by, more, power = "normal", follo
       if (gap <= dpi * 2.25) { victims.push(t); centers.push(box.center); }
     }
   }
-  if (kind === "bless") {
+  if (kind === "bless" || kind === "dawn") {
     victims = []; centers = [];
-    for (const id of more) centers.push((await boundsOf(id)).center);
+    for (const id of more) {
+      const t = all.find(x => x.id === id);
+      if (t) { centers.push((await boundsOf(id)).center); if (kind === "dawn") victims.push(t); }
+    }
   }
+  // Для огненных ладоней и волшебного огня цель — точка на карте.
+  if (POINT.includes(kind)) { b.center = more; victims = []; centers = [more]; }
   const heard = Date.now();
   setTimeout(async () => {
     if (follow || popupAt >= heard - 100) return;
@@ -610,6 +660,10 @@ function drawLine(to) {
 }
 // Несколько атакующих: каждый получает свою полосу подхода.
 async function launch(message) {
+  if (ICON[message.kind]) {
+    const { kind, to } = message;
+    setTimeout(() => editStatus(st => { st.tokens[to] = [...new Set([...(st.tokens[to] ?? []), kind])]; }), 1800);
+  }
   const froms = message.froms;
   const s = froms.length > 1 ? (await boundsOf(message.to)).width : 0;
   for (const [i, from] of froms.entries()) {
@@ -644,12 +698,104 @@ async function syncLights() {
     .layer("DRAWING").locked(true).disableHit(true).metadata({ [LIGHT]: true }).build());
   if (fresh.length) await OBR.scene.local.addItems(fresh);
 }
+// Постоянные эффекты лежат в данных сцены, чтобы их видели все.
+const readStatus = async () => (await OBR.scene.getMetadata())[STATUS] ?? { tokens: {}, zones: [] };
+async function editStatus(change) {
+  const status = await readStatus();
+  change(status);
+  await OBR.scene.setMetadata({ [STATUS]: status });
+}
+let zoneTimer = null, flying = [], drawnKey = "";
+async function syncStatus() {
+  if (!(await OBR.scene.isReady())) return;
+  const status = await readStatus(), dpi = await OBR.scene.grid.getDpi();
+  const tokens = await OBR.scene.items.getItems(i => status.tokens[i.id]?.length && i.visible);
+  const key = JSON.stringify([tokens.map(t => [t.id, status.tokens[t.id], t.scale]), status.zones]);
+  if (key === drawnKey) return;
+  drawnKey = key;
+  clearInterval(zoneTimer);
+  const old = await OBR.scene.local.getItems(i => i.metadata[STATUS]);
+  if (old.length) await OBR.scene.local.deleteItems(old.map(i => i.id));
+  const make = (name, at, scale) => buildImage(
+    { url: new URL(name + ".png", location.href).href, width: 256, height: 256, mime: "image/png" },
+    { dpi: 256, offset: { x: 128, y: 128 } }
+  ).position(at).scale({ x: scale, y: scale }).locked(true).disableHit(true).metadata({ [STATUS]: true });
+  const items = [];
+  for (const token of tokens) {
+    const box = await OBR.scene.items.getItemBounds([token.id]);
+    status.tokens[token.id].forEach((flag, i, list) => {
+      // Маленький значок над токеном, сам токен не закрывает.
+      const at = { x: box.center.x + (i - (list.length - 1) / 2) * box.width * 0.4, y: box.min.y };
+      items.push(make(ICON[flag], at, box.width / dpi * 0.42).attachedTo(token.id)
+        .disableAttachmentBehavior(["SCALE", "ROTATION"]).layer("ATTACHMENT").build());
+    });
+  }
+  flying = [];
+  for (const zone of status.zones) {
+    items.push(make("faerie", zone, 4).layer("DRAWING").build());
+    for (let n = 0; n < 7; n++) {
+      const item = make("butterfly", zone, 0.3).layer("ATTACHMENT").build();
+      flying.push({ id: item.id, zone, n });
+      items.push(item);
+    }
+  }
+  if (items.length) await OBR.scene.local.addItems(items);
+  if (flying.length) zoneTimer = setInterval(() => {
+    const t = Date.now() / 1000;
+    OBR.scene.local.updateItems(flying.map(f => f.id), list => list.forEach(item => {
+      const f = flying.find(x => x.id === item.id);
+      if (!f) return;
+      const a = t * (0.4 + f.n * 0.07) + f.n * 0.9, r = dpi * (0.5 + (f.n % 4) * 0.4);
+      item.position = { x: f.zone.x + Math.cos(a) * r, y: f.zone.y + Math.sin(a * 1.3) * r };
+      item.scale = { x: 0.3 * (0.35 + 0.65 * Math.abs(Math.sin(t * 9 + f.n))), y: 0.3 };
+    })).catch(() => {});
+  }, 90);
+}
+let statuses = Promise.resolve();
+const refreshStatus = () => { statuses = statuses.then(syncStatus).catch(console.error); };
+// Выбор целей Сияния рассвета с кнопкой подтверждения.
+const CONFIRM = "com.vadim.fx/confirm";
+let rings = [];
+async function clearRings() {
+  await OBR.popover.close(CONFIRM);
+  if (rings.length) await OBR.scene.local.deleteItems(rings.map(r => r.id));
+  rings = [];
+}
+async function pick(target) {
+  const found = rings.find(r => r.target === target.id);
+  if (found) {
+    rings = rings.filter(r => r !== found);
+    return OBR.scene.local.deleteItems([found.id]);
+  }
+  const box = await boundsOf(target.id);
+  const ring = buildShape().shapeType("CIRCLE").position(box.center).width(box.width * 1.3).height(box.width * 1.3)
+    .fillColor("#ffd45e").fillOpacity(0.25).strokeColor("#ffd45e").strokeWidth(6).layer("POINTER").locked(true).disableHit(true).build();
+  rings.push({ id: ring.id, target: target.id });
+  await OBR.scene.local.addItems([ring]);
+}
 let lights = Promise.resolve();
 const refreshLights = () => { lights = lights.then(syncLights).catch(console.error); };
 
 async function shoot(event) {
   if (!aim || busy) return;
   busy = true;
+  if (aim.kind === "burning" || aim.kind === "faerie") {
+    const message = { ...aim, to: aim.from, more: event.pointerPosition, by: OBR.player.id };
+    aim = null;
+    await drawing;
+    await clearLine();
+    await OBR.broadcast.sendMessage(PLAY, message, { destination: "ALL" });
+    if (message.kind === "faerie") setTimeout(() => editStatus(st => { st.zones.push(message.more); }), 1700);
+    await OBR.tool.activateTool("rodeo.owlbear.tool/move");
+    busy = false;
+    return;
+  }
+  if (aim.kind === "dawn") {
+    const target = await tokenAt(event.pointerPosition);
+    if (target && target.id !== aim.from) await pick(target);
+    busy = false;
+    return;
+  }
   if (aim.kind === "hand") {
     aim = null;
     await summon(event.pointerPosition).catch(() => OBR.notification.show("Нет прав на создание токена.", "ERROR"));
@@ -660,7 +806,7 @@ async function shoot(event) {
     return;
   }
   const target = await tokenAt(event.pointerPosition);
-  let ready = target && (["heal", "bless"].includes(aim.kind) || !aim.froms.includes(target.id));
+  let ready = target && (ANY.includes(aim.kind) || !aim.froms.includes(target.id));
   if (ready && aim.kind === "bless") {
     // До трёх целей; повторный щелчок по выбранной — наложить на меньшее число.
     const more = (aim.more ??= []);
@@ -688,6 +834,22 @@ async function shoot(event) {
 
 OBR.onReady(async () => {
   preload();
+  OBR.scene.onMetadataChange(refreshStatus);
+  OBR.scene.items.onChange(refreshStatus);
+  OBR.scene.onReadyChange(ready => { if (ready) { drawnKey = ""; refreshStatus(); } });
+  refreshStatus();
+  OBR.broadcast.onMessage(CONFIRM, async ({ data }) => {
+    const more = rings.map(r => r.target);
+    if (!aim || aim.kind !== "dawn") return;
+    if (data.ok && !more.length) return OBR.notification.show("Сначала отметьте цели щелчком.", "WARNING");
+    const message = { ...aim, to: more[0], more, froms: [aim.from], by: OBR.player.id };
+    aim = null;
+    await clearRings();
+    await drawing;
+    await clearLine();
+    if (data.ok) await launch(message);
+    await OBR.tool.activateTool("rodeo.owlbear.tool/move");
+  });
   OBR.scene.items.onChange(refreshLights);
   OBR.scene.onReadyChange(ready => { if (ready) refreshLights(); });
   refreshLights();
@@ -700,7 +862,7 @@ OBR.onReady(async () => {
     onToolDragMove: (_, e) => drawLine(e.pointerPosition),
     onToolDragEnd: (_, e) => { shoot(e); },
     onToolClick: (_, e) => { shoot(e); },
-    onDeactivate: () => { aim = null; drawing.then(clearLine); }
+    onDeactivate: () => { aim = null; clearRings(); drawing.then(clearLine); }
   });
   OBR.broadcast.onMessage("com.vadim.fx/aim", async ({ data }) => {
     if (data.kind === "light") {
@@ -711,8 +873,21 @@ OBR.onReady(async () => {
       for (const [i, from] of data.froms.entries()) await OBR.broadcast.sendMessage(PLAY, { ...data, from, to: from, by: OBR.player.id, follow: i > 0 }, { destination: "ALL" });
       return;
     }
+    if (data.kind.startsWith("off-")) {
+      const flag = data.kind.slice(4);
+      return editStatus(st => {
+        if (flag === "faerie") st.zones = [];
+        else for (const id in st.tokens) st.tokens[id] = st.tokens[id].filter(x => x !== flag);
+      });
+    }
     await OBR.tool.activateTool(TOOL);
     aim = data;
+    if (data.kind === "dawn") {
+      await clearRings();
+      await OBR.popover.open({ id: CONFIRM, url: path("confirm.html"), width: 280, height: 62, disableClickAway: true,
+        anchorReference: "POSITION", anchorPosition: { left: (await OBR.viewport.getWidth()) / 2, top: 70 },
+        transformOrigin: { horizontal: "CENTER", vertical: "TOP" } });
+    }
     await OBR.player.deselect();
     OBR.notification.show("Потяните стрелку на цель и отпустите.");
   });
@@ -720,6 +895,6 @@ OBR.onReady(async () => {
     id: "com.vadim.fx/menu",
     icons: [{ icon: path("icon.svg"), label: "Атаковать",
       filter: { every: [{ key: "type", value: "IMAGE" }, { key: "layer", value: "CHARACTER" }] } }],
-    embed: { url: path("menu.html"), height: 270 }
+    embed: { url: path("menu.html"), height: 340 }
   });
 });

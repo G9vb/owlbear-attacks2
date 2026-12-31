@@ -61,7 +61,7 @@ function layers(power) {
     setTimeout(() => crack(0.07, 600 + Math.random() * 3000, v * 0.35), 90 + i * 55 + Math.random() * 40);
   if (power === "crit") setTimeout(() => tone(1.1, 55, 22, v * 0.8), 140);
 }
-const MOMENT = { sword: 1700, mace: 1450, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, whisper: 500, dagger: 450, bite: 900, tongue: 1100, zombie: 2900, goblin: 2100, missiles: 1350, claws: 1850, wclaws: 650, wolfbite: 1000, pounce: 1000, club: 1500, ray: 1000, mbow: 950, cut: 800 };
+const MOMENT = { sword: 1700, mace: 1450, bow: 2400, fire: 2100, hadar: 3850, orb: 1500, guide: 1600, whisper: 500, dagger: 450, bite: 900, tongue: 1100, zombie: 2900, goblin: 2100, missiles: 1350, claws: 1850, wclaws: 650, wolfbite: 1000, pounce: 1000, club: 1500, ray: 1000, mbow: 950, cut: 800, dawn: 1700, burning: 900 };
 export function play(full, power = "normal") {
   out().gain.value = volume("master", 0.7);
   const id = full.split("_")[0];
@@ -153,6 +153,19 @@ export function play(full, power = "normal") {
     sample("focus.ogg", 1.5, 0.7); at(1000, () => { tone(0.8, 1760, 1760, 0.18); tone(0.8, 2637, 2637, 0.1); });
   } else if (kind === "hand") {
     sample("harp.ogg", 1.5, 0.9); at(600, glint);
+  } else if (kind === "dawn") {
+    sample("focus.ogg", 0.9, 1); at(300, glint);
+    at(1400, () => { sample("smite.ogg", 0.85, 1.4); tone(1.6, 110, 28, 0.9); });
+  } else if (kind === "ward") {
+    glint(); sample("smite.ogg", 1.8, 0.7);
+  } else if (kind === "burning") {
+    sample("fire.mp3", 1, 1.3, 2.05, 0.6); at(350, () => sample("fire.mp3", 0.9, 1.3, 3.27));
+  } else if (kind === "faerie") {
+    sample("harp.ogg", 1.25, 1); at(700, glint);
+  } else if (kind === "hword") {
+    sample("harp.ogg", 1.8, 0.6); at(850, () => sample(CURE, 1.25, 1));
+  } else if (kind === "sfaith") {
+    sample("smite.ogg", 0.7, 0.8); at(750, () => { sample("bless.ogg", 1.2, 0.8); tone(0.8, 330, 330, 0.2, "triangle"); });
   } else if (kind === "surge") {
     sample("roar.ogg", 1.15, 0.9); at(650, () => { sample("smite.ogg", 0.9, 1); tone(0.6, 110, 40, 0.6); });
   } else if (kind === "mark") {

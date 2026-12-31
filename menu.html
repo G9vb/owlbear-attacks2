@@ -7,9 +7,11 @@ import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 const HEROES = {
   "Валентин": [["sword", "⚔ Меч"], ["surge", "⚡ Всплеск"], ["wind", "💨 Дыхание"]],
   "Мердок": [["fire", "🔥 Огонь"], ["hadar", "🐙 Хадар"], ["charm", "💗 Очарование"], ["orb", "🔮 Сфера"], ["whisper", "👂 Шёпот"],
-    ["falselife", "🫀 Ложная жизнь"], ["light", "💡 Свет"], ["truestrike", "👁 Меткий удар"], ["hand", "✋ Волш. рука"]],
-  "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"], ["heal", "✨ Лечение"]],
-  "Люциан": [["heal", "✨ Лечение"], ["guide", "🌟 Снаряд"], ["mace", "🔨 Булава"], ["bless", "🙏 Bless"]]
+    ["falselife", "🫀 Ложная жизнь"], ["light", "💡 Свет"], ["truestrike", "👁 Меткий удар"], ["hand", "✋ Волш. рука"], ["off-charm", "✖ Снять очарование"]],
+  "Элария": [["bow", "🏹 Лук"], ["mark", "🎯 Метка"], ["heal", "✨ Лечение"], ["off-mark", "✖ Снять метку"]],
+  "Люциан": [["heal", "✨ Лечение"], ["guide", "🌟 Снаряд"], ["mace", "🔨 Булава"], ["bless", "🙏 Bless"],
+    ["dawn", "🌅 Сияние рассвета"], ["ward", "⚡ Защитная вспышка"], ["burning", "🔥 Ладони"], ["faerie", "🦋 Волш. огонь"],
+    ["hword", "💬 Лечащее слово"], ["sfaith", "🛡 Щит веры"], ["off-sfaith", "✖ Снять щит"], ["off-faerie", "✖ Снять огонь"]]
 };
 const ELEMENTS = [["orb_acid", "Кислота"], ["orb_cold", "Холод"], ["orb_fire", "Огонь"], ["orb_lightning", "Молния"], ["orb_poison", "Яд"], ["orb_thunder", "Гром"]];
 const $ = id => document.getElementById(id);
