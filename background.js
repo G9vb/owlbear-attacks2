@@ -42,7 +42,7 @@ async function shake(strength) {
 const PLAY = "com.vadim.fx/play", TOOL = "com.vadim.fx/tool", MODE = "com.vadim.fx/aim-mode";
 const path = name => new URL(name, location.href).pathname;
 // Заранее подгружаем анимации, чтобы первый удар не запаздывал.
-["slash", "bolt", "hadar", "mark", "markloop", "heal", "dark", "mace", "bless", "charm", "whisper", "wind", "circle", "frost", "jaws", "c_guide", "f_guide", "h_guide", "dawnfall", "dawnburst", "ward", "surge", "truestrike", "burning", "hword", "shieldcast", "shieldbreak", "swordfx", "falselife", "handcast", "c_fire","f_fire","h_fire","c_acid","f_acid","h_acid","c_cold","f_cold","h_cold","c_lightning","f_lightning","h_lightning","c_poison","f_poison","h_poison","c_thunder","f_thunder","h_thunder", "claws"].forEach(n => fetch(n + ".webm").catch(() => {}));
+["slash", "bolt", "hadar", "mark", "markloop", "heal", "dark", "mace", "bless", "charm", "whisper", "wind", "circle", "frost", "jaws", "c_guide", "f_guide", "h_guide", "dawnfall", "dawnburst", "ward", "surge", "truestrike", "burning", "hword", "shieldcast", "shieldbreak", "falselife", "handcast", "c_fire","f_fire","h_fire","c_acid","f_acid","h_acid","c_cold","f_cold","h_cold","c_lightning","f_lightning","h_lightning","c_poison","f_poison","h_poison","c_thunder","f_thunder","h_thunder", "claws"].forEach(n => fetch(n + ".webm").catch(() => {}));
 const local = new BroadcastChannel("vadim-fx");
 let popupAt = 0, aim = null, line = null, busy = false;
 local.onmessage = () => { popupAt = Date.now(); };
@@ -175,9 +175,8 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     sprite(hit, hit + 1280, () => center("h_" + el, 400), it => place(it, b, sq(s * boom, 400)));
   }
   if (kind === "sword") {
-    // Точка касания клинка на кадре совмещена с целью; для цели слева кадр зеркалится.
-    const flip = Math.cos(dir) < 0 ? -1 : 1, size = sq(s * 2.7, 400);
-    sprite(640, 2500, () => item("swordfx.webm", "video/webm", 400, 340, { x: 210, y: 205 }), it => place(it, b, flip * size, size));
+    sprite(0, 2400, () => video("slash", 800, 600), (it, ms) => place(it, here(ms), s / dpi * 1.15, undefined, dir));
+    glint(1420, polar(here(1420), dir - 1.4, s));
     
   } else if (kind === "bow") {
     const rel = RELEASE.bow, front = ms => polar(here(Math.min(ms, rel)), dir, s * 0.55);
@@ -363,7 +362,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
   } else if (kind === "burning") {
     // Конус 15 футов (3 клетки): остриё у рук, самый широкий кадр занимает 400 px из 480.
     sprite(200, END.burning, () => item("burning.webm", "video/webm", 480, 360, { x: 30, y: 180 }),
-      it => place(it, polar(a, dir, s * 0.4), 1.5, 1.5, dir));
+      it => place(it, polar(a, dir, s * 0.4), 6, 6, dir));
   } else if (kind === "faerie") {
     sprite(0, END.faerie, () => png("orb_arcane"), (it, ms) => place(it, mix(a, b, ease(part(ms, 0, 700))), sq(s * 0.7 * (1 - part(ms, 700, 900)), 256)));
     sprite(700, END.faerie, () => png("faerie"), (it, ms) => place(it, b, sq(dpi * 10 * ease(part(ms, 700, 1400)) / 1.4, 256)));
