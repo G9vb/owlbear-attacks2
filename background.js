@@ -42,7 +42,7 @@ async function shake(strength) {
 const PLAY = "com.vadim.fx/play", TOOL = "com.vadim.fx/tool", MODE = "com.vadim.fx/aim-mode";
 const path = name => new URL(name, location.href).pathname;
 // Заранее подгружаем анимации, чтобы первый удар не запаздывал.
-["slash", "bolt", "charge", "hadar", "mark", "markloop", "heal", "dark", "mace", "bless", "charm", "whisper", "wind", "circle", "static", "arc", "frost", "splash", "explosion", "jaws", "guidehit", "claws"].forEach(n => fetch(n + ".webm").catch(() => {}));
+["slash", "bolt", "hadar", "mark", "markloop", "heal", "dark", "mace", "bless", "charm", "whisper", "wind", "circle", "static", "frost", "jaws", "guidehit", "falselife", "handcast", "c_fire","f_fire","h_fire","c_acid","f_acid","h_acid","c_cold","f_cold","h_cold","c_lightning","f_lightning","h_lightning","c_poison","f_poison","h_poison","c_thunder","f_thunder","h_thunder", "claws"].forEach(n => fetch(n + ".webm").catch(() => {}));
 const local = new BroadcastChannel("vadim-fx");
 let popupAt = 0, aim = null, line = null, busy = false;
 local.onmessage = () => { popupAt = Date.now(); };
@@ -62,8 +62,8 @@ const curve = color => buildCurve().points([{ x: 0, y: 0 }, { x: 0, y: 0 }]).ten
   .strokeColor(color).strokeWidth(5).strokeOpacity(1).fillOpacity(0).layer("POINTER").locked(true).disableHit(true).build();
 
 // Миллисекунды подобраны по громкости звуковых файлов.
-const END = { sword: 2600, bow: 3200, fire: 2900, hadar: 6200, mark: 5000, heal: 2600,
-  orb: 3400, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
+const END = { sword: 2600, bow: 3200, fire: 3400, hadar: 6200, mark: 5000, heal: 2600,
+  orb: 2800, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
   dagger: 1600, bite: 2000, tongue: 2600, zombie: 4400, goblin: 3100, missiles: 2500,
   claws: 2700, wclaws: 1600, wolfbite: 1900, pounce: 2300, club: 2600, ray: 2400,
   mbow: 1800, cut: 1800, dawn: 3600, ward: 1500, burning: 2200, faerie: 1800, hword: 2000, sfaith: 2400, falselife: 2800, light: 1800, truestrike: 2200, hand: 1400 };
@@ -166,6 +166,14 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
         place(it, here(at), sq(s * 0.9 * (1 - part(ms, at, at + 320)), 256), undefined, i));
     }
   }
+  // Раскадровки: заряд в руке, полёт (нос снаряда справа), взрыв.
+  function throwBall(el, rel, hit, ball, fly, boom) {
+    const hand = polar(a, dir - 1.2, s * 0.75), angle = Math.atan2(b.y - hand.y, b.x - hand.x);
+    sprite(0, rel, () => center("c_" + el, 400), it => place(it, hand, sq(s * ball, 400)));
+    sprite(rel, hit, () => item("f_" + el + ".webm", "video/webm", 400, 400, { x: 260, y: 200 }),
+      (it, ms) => place(it, mix(hand, b, part(ms, rel, hit)), sq(s * fly, 400), undefined, angle));
+    sprite(hit, hit + 1280, () => center("h_" + el, 400), it => place(it, b, sq(s * boom, 400)));
+  }
   if (kind === "sword") {
     sprite(0, 2400, () => video("slash", 800, 600), (it, ms) => place(it, here(ms), s / dpi * 1.15, undefined, dir));
     glint(1420, polar(here(1420), dir - 1.4, s));
@@ -191,28 +199,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     glint(1000, polar(front(1000), dir, s * 0.4));
     spray(b);
   } else if (kind === "fire") {
-    const hand = polar(a, dir - 1.2, s * 0.75);
-    for (let n = 0; n < 16; n++) {
-      sprite(n * 80, n * 80 + 450, () => png("orb_fire"), (it, ms) => {
-        const t = part(ms, n * 80, n * 80 + 450);
-        place(it, polar(hand, n * 2.4 + t * 2, s * 1.1 * (1 - t)), sq(s * 0.28 * (1 - t * 0.5), 256));
-      });
-    }
-    const rel = 1550, hit = HIT.fire, at = ms => mix(hand, b, part(ms, rel, hit) ** 1.6);
-    sprite(0, hit, () => center("charge", 800), (it, ms) => {
-      const size = s * (0.3 + 0.55 * ease(part(ms, 0, 1300))) * (1 + 0.04 * Math.sin(ms / 90));
-      place(it, at(ms), sq(size, 800), undefined, ms / 200);
-    });
-    for (let n = 1; n <= 10; n++) sprite(rel + n * 25, hit + n * 25, () => png("orb_fire"), (it, ms) =>
-      place(it, at(ms - n * 45), sq(s * (0.6 - n * 0.048), 256)));
-    glint(1250, hand);
-    // Огонь расходится от точки попадания.
-    sprite(hit, hit + 700, () => center("charge", 800), (it, ms) =>
-      place(it, b, sq(s * (0.6 + 1.2 * ease(part(ms, hit, hit + 450))) * (1 - part(ms, hit + 350, hit + 700)), 800)));
-    for (let n = 0; n < 14; n++) sprite(hit, hit + 750, () => png("orb_fire"), (it, ms) => {
-      const t = ease(part(ms, hit, hit + 750));
-      place(it, polar(b, n * 0.449, s * (0.4 + 1.6 * t) * (n % 2 ? 1 : 0.7)), sq(s * 0.55 * (1 - t), 256));
-    });
+    throwBall("fire", 1550, HIT.fire, 0.85, 1.05, 1.9);
   } else if (kind === "hadar") {
     // Подготовка: под заклинателем сгущается тьма. Потом выползают щупальца.
     const under = (name, w) => () => { const it = center(name, w); it.layer = "DRAWING"; return it; };
@@ -225,54 +212,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
       place(it, a, (s * 0.6 + (s * 0.4 + dpi * 6) * ease(part(ms, 2700, HIT.hadar))) * (1 - part(ms, END.hadar - 900, END.hadar) ** 2) * 200 / (500 * dpi) * 1.25, undefined, -part(ms, END.hadar - 900, END.hadar)));
     around.forEach(spray);
   } else if (kind === "orb") {
-    const rel = RELEASE.orb, hit = HIT.orb, hand = polar(a, dir - 1.2, s * 0.75);
-    const at = ms => ms < rel ? hand : mix(hand, b, part(ms, rel, hit));
-    const long = (name, w, h) => () => item(name + ".webm", "video/webm", w, h, { x: 160, y: h / 2 });
-    const along = it => { it.position = hand; it.rotation = Math.atan2(b.y - hand.y, b.x - hand.x) * 180 / Math.PI;
-      it.scale = { x: Math.hypot(b.x - hand.x, b.y - hand.y) / (4.8 * dpi), y: s / dpi * 1.8 }; };
-    const boom = (name, width, size) => sprite(hit, END.orb, () => center(name, width), it => place(it, b, sq(s * size, width)));
-    const trail = element === "cold" ? 1 : element === "poison" ? 0 : 7;
-    for (let i = trail - 1; i >= 0; i--) {
-      sprite(i * 25, element === "cold" ? rel : hit + i * 25, () => png("orb_" + element), (it, ms) => {
-        const size = s * (0.3 + 1.1 * ease(part(ms, 0, 900))) * (1 - i * 0.11) * (1 + 0.1 * Math.sin(ms / 40));
-        const wobble = element === "acid" ? Math.sin(ms / 60 + i) * s * 0.12 : 0;
-        const p = at(ms - i * 35);
-        place(it, { x: p.x, y: p.y + wobble }, sq(size, 256), undefined, ms / 150);
-      });
-    }
-    if (element === "lightning") {
-      for (let i = 0; i < 4; i++) {
-        sprite(0, hit, () => curve(i % 2 ? "#ffffff" : "#8fd0ff"), (it, ms) => {
-          const c = at(ms), angle = Math.random() * 6.28;
-          it.points = [0, 0.4, 0.7, 1.1].map(k => polar(c, angle + (Math.random() - 0.5), s * k));
-        });
-      }
-      sprite(rel, hit + 500, long("arc", 1280, 400), along);
-      boom("static", 400, 3);
-    } else if (element === "cold") {
-      sprite(850, 2700, long("frost", 1280, 320), along);
-    } else if (element === "fire") {
-      boom("explosion", 800, 1.7);
-    } else if (element === "acid") {
-      boom("splash", 400, 2);
-    } else if (element === "poison") {
-      // Плавный ядовитый туман вместо рваной анимации.
-      for (let n = 0; n < 12; n++) sprite(n * 60, hit + n * 30, () => png("puff_poison"), (it, ms) => {
-        const p = at(ms - n * 40), grow = ease(part(ms, n * 60, n * 60 + 500));
-        place(it, p, sq(s * (1.2 - n * 0.05) * grow, 256), undefined, ms / 700 + n);
-      });
-      for (let n = 0; n < 9; n++) sprite(hit, END.orb, () => png("puff_poison"), (it, ms) => {
-        const t = ease(part(ms, hit, END.orb));
-        place(it, polar(b, n * 0.7, s * 0.7 * t * (n ? 1 : 0)), sq(s * (0.6 + 0.8 * t) * (1 - part(ms, END.orb - 250, END.orb)), 256), undefined, t + n);
-      });
-    } else {
-      // Ударные волны расходятся из центра цели.
-      for (const d of [0, 130, 260]) sprite(hit + d, hit + d + 450, () => png("ring_thunder"), (it, ms) => {
-        const t = part(ms, hit + d, hit + d + 450);
-        place(it, b, sq(s * (0.25 + 2.5 * ease(t)) * (1 - t ** 4), 256));
-      });
-    }
-    glint(850, hand);
+    throwBall(element, RELEASE.orb, HIT.orb, 1.4, 1.6, element === "fire" ? 2.6 : 2.3);
   } else if (kind === "guide") {
     sprite(HIT.guide, END.guide, () => center("guidehit", 320), it => place(it, b, sq(s * 2.6, 320)));
     for (let i = 6; i >= 0; i--) sprite(350 + i * 30, HIT.guide + i * 30, () => png(i ? "puff_gold" : "glint"), (it, ms) => {
@@ -391,16 +331,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     });
     spray(b);
   } else if (kind === "falselife") {
-    // Кости слетаются, складываются в сердце и впитываются.
-    for (let n = 0; n < 12; n++) sprite(n * 60, 1300, () => png("bone"), (it, ms) => {
-      const p = ease(part(ms, n * 60, 1250)), angle = n * 0.5236 + p * 3;
-      place(it, polar(a, angle, s * 2.2 * (1 - p)), sq(s * 0.7 * (1 - p * 0.6), 256), undefined, angle * 2);
-    });
-    sprite(1100, END.falselife, () => png("heart"), (it, ms) => {
-      const beat = 1 + 0.18 * Math.max(0, Math.sin((ms - 1100) / 90)) ** 6;
-      const size = s * 1.5 * ease(part(ms, 1100, 1500)) * (1 - ease(part(ms, 2300, 2800)));
-      place(it, { x: a.x, y: a.y - s * 0.9 * (1 - ease(part(ms, 2200, 2800))) }, sq(size * beat, 256));
-    });
+    sprite(0, END.falselife, () => center("falselife", 400), it => place(it, a, sq(s * 2, 400)));
   } else if (kind === "light") {
     sprite(0, END.light, () => png("glint"), (it, ms) => place(it, a, sq(s * 1.2 * Math.sin(Math.PI * part(ms, 0, 500)), 256), undefined, ms / 200));
     sprite(400, END.light, () => png("glow"), (it, ms) => place(it, a, sq(s * 3 * ease(part(ms, 400, 1100)) * (1 - part(ms, 1500, 1800)), 256)));
@@ -413,11 +344,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     });
     sprite(1000, END.truestrike, () => png("glint"), (it, ms) => place(it, b, sq(s * (1.8 - 1.2 * ease(part(ms, 1000, 1700))) * (1 - part(ms, 1900, 2200)), 256), undefined, 0.785));
   } else if (kind === "hand") {
-    for (let n = 0; n < 8; n++) sprite(0, 900, () => png("orb_cold"), (it, ms) => {
-      const p = ease(part(ms, 0, 900));
-      place(it, polar(a, n * 0.785 + p * 4, s * 1.4 * (1 - p)), sq(s * 0.45 * (1 - p), 256));
-    });
-    sprite(600, END.hand, () => png("ring_thunder"), (it, ms) => place(it, a, sq(s * 2.2 * ease(part(ms, 600, 1400)) * (1 - part(ms, 1100, 1400)), 256)));
+    sprite(0, END.hand, () => center("handcast", 400), it => place(it, a, sq(s * 1.5, 400)));
   } else if (kind === "dawn" || kind === "sfaith") {
     // Луч с неба.
     const spot = kind === "dawn" ? a : b;
@@ -452,7 +379,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     }
   } else if (kind === "faerie") {
     sprite(0, END.faerie, () => png("orb_arcane"), (it, ms) => place(it, mix(a, b, ease(part(ms, 0, 700))), sq(s * 0.7 * (1 - part(ms, 700, 900)), 256)));
-    sprite(700, END.faerie, () => png("faerie"), (it, ms) => place(it, b, sq(dpi * 4 * ease(part(ms, 700, 1400)) / 1.4, 256)));
+    sprite(700, END.faerie, () => png("faerie"), (it, ms) => place(it, b, sq(dpi * 10 * ease(part(ms, 700, 1400)) / 1.4, 256)));
   } else if (kind === "hword") {
     for (let i = 5; i >= 0; i--) sprite(150 + i * 30, 950 + i * 30, () => png(i ? "puff_gold" : "glint"), (it, ms) => {
       const p = part(ms - i * 40, 150, 950);
@@ -468,17 +395,8 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     for (const t of [800, 1000]) sprite(t, t + 600, () => png("ring_gold"), (it, ms) =>
       place(it, here(ms), sq(s * (0.6 + 3 * ease(part(ms, t, t + 600))) * (1 - part(ms, t + 350, t + 600)), 256)));
   } else if (kind === "mark") {
-    // Прицел из стрел сжимается на цели.
-    for (let i = 0; i < 4; i++) {
-      sprite(0, 1300, () => png("arrow"), (it, ms) => {
-        const angle = i * 1.5708 + ease(part(ms, 0, 1000)) * 3.14;
-        place(it, polar(b, angle, s * (3 - 2.2 * ease(part(ms, 200, 1000)))), sq(s * 1.1, 256), undefined, angle + 3.14159);
-      });
-    }
-    for (const t of [1000, 1200]) sprite(t, t + 400, () => png("impact"), (it, ms) =>
-      place(it, b, sq(s * (3 - 2 * ease(part(ms, t, t + 400))), 256)));
-    sprite(0, 1500, () => center("mark", 200), it => place(it, b, sq(s * 2, 200)));
-    sprite(1400, END.mark, () => center("markloop", 200), (it, ms) => place(it, b, sq(s * 1.3 * (1 - part(ms, 4600, 5000)), 200)));
+    sprite(0, 1850, () => center("mark", 200), it => place(it, b, sq(s * 2.2, 200)));
+    sprite(1820, END.mark, () => center("markloop", 200), (it, ms) => place(it, b, sq(s * 1.7 * (1 - part(ms, 4600, 5000)), 200)));
   } else {
     sprite(0, 1700, () => center("heal", 400), it => place(it, b, sq(s * 2.6, 400)));
     sprite(100, 2000, () => png("glint"), (it, ms) => {
@@ -488,7 +406,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
   }
   if (HIT[kind]) {
     const at = HIT[kind];
-    for (const victim of kind === "hadar" || kind === "dawn" ? around : kind === "burning" || kind === "ward" ? [] : [b]) {
+    for (const victim of kind === "hadar" || kind === "dawn" ? around : ["burning", "ward", "fire", "orb"].includes(kind) ? [] : [b]) {
       sprite(at, at + 240, () => png("impact"), (it, ms) =>
         place(it, victim, sq(s * (1.6 + 2 * ease(part(ms, at, at + 240))), 256), undefined, 0.2));
     }
@@ -511,8 +429,8 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     (it, ms) => { it.uniforms[0].value = Math.max(0.03, part(ms, from, from + length)); });
   const moment = HIT[kind] ?? 500, strong = power === "crit";
   for (const spot of kind === "hadar" || kind === "bless" || kind === "dawn" ? around : ["burning", "faerie"].includes(kind) ? [] : [b]) {
-    const shrink = ["fire", "charm"].includes(kind) || ["fire", "thunder", "acid", "poison"].includes(element) ? 0.4 : 1;
-    burst(spot, moment, kind === "orb" ? 1500 : strong ? 900 : 700, s * 4.6 * level.size * shrink);
+    const shrink = kind === "orb" || kind === "fire" ? 0.25 : kind === "charm" ? 0.5 : 1;
+    burst(spot, moment, kind === "orb" ? 1600 : strong ? 1200 : 950, s * 4.6 * level.size * shrink);
     if (strong) burst(spot, moment + 140, 800, s * 9 * shrink);
   }
   try {
@@ -732,8 +650,8 @@ async function syncStatus() {
   }
   flying = [];
   for (const zone of status.zones) {
-    items.push(make("faerie", zone, 4).layer("DRAWING").build());
-    for (let n = 0; n < 7; n++) {
+    items.push(make("faerie", zone, 10).layer("DRAWING").build());
+    for (let n = 0; n < 18; n++) {
       const item = make("butterfly", zone, 0.3).layer("ATTACHMENT").build();
       flying.push({ id: item.id, zone, n });
       items.push(item);
@@ -745,7 +663,7 @@ async function syncStatus() {
     OBR.scene.local.updateItems(flying.map(f => f.id), list => list.forEach(item => {
       const f = flying.find(x => x.id === item.id);
       if (!f) return;
-      const a = t * (0.4 + f.n * 0.07) + f.n * 0.9, r = dpi * (0.5 + (f.n % 4) * 0.4);
+      const a = t * (0.4 + f.n * 0.07) + f.n * 0.9, r = dpi * (0.9 + (f.n % 5) * 0.85);
       item.position = { x: f.zone.x + Math.cos(a) * r, y: f.zone.y + Math.sin(a * 1.3) * r };
       item.scale = { x: 0.3 * (0.35 + 0.65 * Math.abs(Math.sin(t * 9 + f.n))), y: 0.3 };
     })).catch(() => {});
