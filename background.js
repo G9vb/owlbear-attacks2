@@ -42,7 +42,7 @@ async function shake(strength) {
 const PLAY = "com.vadim.fx/play", TOOL = "com.vadim.fx/tool", MODE = "com.vadim.fx/aim-mode";
 const path = name => new URL(name, location.href).pathname;
 // Заранее подгружаем анимации, чтобы первый удар не запаздывал.
-["slash", "bolt", "hadar", "mark", "markloop", "heal", "dark", "mace", "bless", "charm", "whisper", "wind", "circle", "static", "frost", "jaws", "guidehit", "falselife", "handcast", "c_fire","f_fire","h_fire","c_acid","f_acid","h_acid","c_cold","f_cold","h_cold","c_lightning","f_lightning","h_lightning","c_poison","f_poison","h_poison","c_thunder","f_thunder","h_thunder", "claws"].forEach(n => fetch(n + ".webm").catch(() => {}));
+["slash", "bolt", "hadar", "mark", "markloop", "heal", "dark", "mace", "bless", "charm", "whisper", "wind", "circle", "static", "frost", "jaws", "c_guide", "f_guide", "h_guide", "dawnfall", "dawnburst", "falselife", "handcast", "c_fire","f_fire","h_fire","c_acid","f_acid","h_acid","c_cold","f_cold","h_cold","c_lightning","f_lightning","h_lightning","c_poison","f_poison","h_poison","c_thunder","f_thunder","h_thunder", "claws"].forEach(n => fetch(n + ".webm").catch(() => {}));
 const local = new BroadcastChannel("vadim-fx");
 let popupAt = 0, aim = null, line = null, busy = false;
 local.onmessage = () => { popupAt = Date.now(); };
@@ -63,7 +63,7 @@ const curve = color => buildCurve().points([{ x: 0, y: 0 }, { x: 0, y: 0 }]).ten
 
 // Миллисекунды подобраны по громкости звуковых файлов.
 const END = { sword: 2600, bow: 3200, fire: 3400, hadar: 6200, mark: 5000, heal: 2600,
-  orb: 2800, guide: 3300, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
+  orb: 2800, guide: 2900, mace: 2200, bless: 3500, charm: 3600, whisper: 2200, wind: 1700, surge: 2500,
   dagger: 1600, bite: 2000, tongue: 2600, zombie: 4400, goblin: 3100, missiles: 2500,
   claws: 2700, wclaws: 1600, wolfbite: 1900, pounce: 2300, club: 2600, ray: 2400,
   mbow: 1800, cut: 1800, dawn: 3600, ward: 1500, burning: 2200, faerie: 1800, hword: 2000, sfaith: 2400, falselife: 2800, light: 1800, truestrike: 2200, hand: 1400 };
@@ -214,11 +214,13 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
   } else if (kind === "orb") {
     throwBall(element, RELEASE.orb, HIT.orb, 1.4, 1.6, element === "fire" ? 2.6 : 2.3);
   } else if (kind === "guide") {
-    sprite(HIT.guide, END.guide, () => center("guidehit", 320), it => place(it, b, sq(s * 2.6, 320)));
-    for (let i = 6; i >= 0; i--) sprite(350 + i * 30, HIT.guide + i * 30, () => png(i ? "puff_gold" : "glint"), (it, ms) => {
-      const p = mix(polar(here(ms), dir, s * 0.6), b, part(ms - i * 40, RELEASE.guide, HIT.guide));
-      place(it, p, sq(s * (i ? 1.5 - i * 0.16 : 1.9) * ease(part(ms, 350, 1000)), 256), undefined, ms / 200);
-    });
+    const hand = polar(a, dir - 0.5, s * 0.7), angle = Math.atan2(b.y - hand.y, b.x - hand.x);
+    // Рука нарисована смотрящей вправо; при цели слева отражаем её, чтобы не переворачивалась.
+    const flip = Math.cos(angle) < 0 ? -1 : 1;
+    sprite(0, RELEASE.guide, () => center("c_guide", 400), it => place(it, hand, sq(s * 1.6, 400), flip * sq(s * 1.6, 400), angle));
+    sprite(RELEASE.guide, HIT.guide, () => item("f_guide.webm", "video/webm", 400, 400, { x: 260, y: 200 }),
+      (it, ms) => place(it, mix(hand, b, part(ms, RELEASE.guide, HIT.guide)), sq(s * 1.6, 400), flip * sq(s * 1.6, 400), angle));
+    sprite(HIT.guide, END.guide, () => center("h_guide", 400), it => place(it, b, sq(s * 2.4, 400)));
   } else if (kind === "mace") {
     sprite(0, END.mace, () => video("mace", 800, 600), (it, ms) => place(it, here(ms), s / dpi * 1.15, undefined, dir));
   } else if (["bless", "charm", "whisper", "wind"].includes(kind)) {
@@ -331,7 +333,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     });
     spray(b);
   } else if (kind === "falselife") {
-    sprite(0, END.falselife, () => center("falselife", 400), it => place(it, a, sq(s * 2, 400)));
+    sprite(0, END.falselife, () => center("falselife", 400), it => place(it, a, sq(s * 1, 400)));
   } else if (kind === "light") {
     sprite(0, END.light, () => png("glint"), (it, ms) => place(it, a, sq(s * 1.2 * Math.sin(Math.PI * part(ms, 0, 500)), 256), undefined, ms / 200));
     sprite(400, END.light, () => png("glow"), (it, ms) => place(it, a, sq(s * 3 * ease(part(ms, 400, 1100)) * (1 - part(ms, 1500, 1800)), 256)));
@@ -345,26 +347,25 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     sprite(1000, END.truestrike, () => png("glint"), (it, ms) => place(it, b, sq(s * (1.8 - 1.2 * ease(part(ms, 1000, 1700))) * (1 - part(ms, 1900, 2200)), 256), undefined, 0.785));
   } else if (kind === "hand") {
     sprite(0, END.hand, () => center("handcast", 400), it => place(it, a, sq(s * 1.5, 400)));
-  } else if (kind === "dawn" || kind === "sfaith") {
-    // Луч с неба.
-    const spot = kind === "dawn" ? a : b;
-    sprite(0, kind === "dawn" ? 1900 : 1500, () => png("beam"), (it, ms) => {
-      const k = ease(part(ms, 0, 400)) * (1 - part(ms, kind === "dawn" ? 1500 : 1100, kind === "dawn" ? 1900 : 1500));
-      place(it, { x: spot.x, y: spot.y - s * 4 }, sq(s * 2.6 * k, 256), sq(s * 6.6, 256));
+  } else if (kind === "dawn") {
+    // Свет падает сверху прямо в Люциана, затем взрывается у ног.
+    sprite(0, HIT.dawn, () => item("dawnfall.webm", "video/webm", 400, 800, { x: 200, y: 700 }),
+      it => place(it, a, sq(s * 2.2, 400)));
+    sprite(HIT.dawn, END.dawn, () => center("dawnburst", 500), it => place(it, a, sq(s * 4.5, 500)));
+    // Волна света на 9 метров и вспышка на каждой выбранной цели.
+    for (const d of [0, 180, 360]) sprite(HIT.dawn + d, HIT.dawn + 1400 + d, () => png("ring_gold"), (it, ms) => {
+      const t = part(ms, HIT.dawn + d, HIT.dawn + 1400 + d);
+      place(it, a, sq(dpi * 13 * ease(t) * (1 - t ** 5) / 1.4, 256));
     });
-    glint(350, spot);
-    if (kind === "dawn") {
-      // Волна света на 9 метров (6 клеток во все стороны).
-      for (const d of [0, 180, 360]) sprite(1400 + d, 2800 + d, () => png("ring_gold"), (it, ms) => {
-        const t = part(ms, 1400 + d, 2800 + d);
-        place(it, a, sq(dpi * 13 * ease(t) * (1 - t ** 5) / 1.4, 256));
-      });
-      sprite(1400, 2800, () => png("glow"), (it, ms) => { const t = part(ms, 1400, 2800);
-        place(it, a, sq(dpi * 12 * ease(t) * (1 - t) / 0.9, 256)); });
-    } else {
-      sprite(700, END.sfaith, () => png("shield"), (it, ms) =>
-        place(it, { x: b.x, y: b.y - s * 1.5 * (1 - ease(part(ms, 700, 1500))) }, sq(s * 1.5 * ease(part(ms, 700, 1100)) * (1 - part(ms, 2100, 2400)), 256)));
-    }
+    for (const spot of around) sprite(HIT.dawn + 350, END.dawn, () => center("dawnburst", 500), it => place(it, spot, sq(s * 1.8, 500)));
+  } else if (kind === "sfaith") {
+    sprite(0, 1500, () => png("beam"), (it, ms) => {
+      const k = ease(part(ms, 0, 400)) * (1 - part(ms, 1100, 1500));
+      place(it, { x: b.x, y: b.y - s * 4 }, sq(s * 2.6 * k, 256), sq(s * 6.6, 256));
+    });
+    glint(350, b);
+    sprite(700, END.sfaith, () => png("shield"), (it, ms) =>
+      place(it, { x: b.x, y: b.y - s * 1.5 * (1 - ease(part(ms, 700, 1500))) }, sq(s * 1.5 * ease(part(ms, 700, 1100)) * (1 - part(ms, 2100, 2400)), 256)));
   } else if (kind === "ward") {
     sprite(0, 900, () => png("glint"), (it, ms) => place(it, b, sq(s * 4 * Math.sin(Math.PI * part(ms, 0, 900)), 256), undefined, ms / 600));
     sprite(100, 1100, () => png("glow"), (it, ms) => place(it, b, sq(s * 3 * Math.sin(Math.PI * part(ms, 100, 1100)), 256)));
@@ -385,7 +386,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
       const p = part(ms - i * 40, 150, 950);
       place(it, polar(mix(a, b, p), dir + 1.5708, Math.sin(Math.PI * p) * s), sq(s * (1.1 - i * 0.13), 256), undefined, ms / 150);
     });
-    sprite(900, END.hword, () => center("heal", 400), it => place(it, b, sq(s * 2.4, 400)));
+    sprite(900, END.hword, () => center("heal", 400), it => place(it, b, sq(s * 0.6, 400)));
   } else if (kind === "surge") {
     // Золотая аура: искры поднимаются вверх, затем волна силы.
     for (let n = 0; n < 16; n++) sprite(n * 90, n * 90 + 800, () => png("puff_gold"), (it, ms) => {
@@ -398,15 +399,15 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     sprite(0, 1850, () => center("mark", 200), it => place(it, b, sq(s * 2.2, 200)));
     sprite(1820, END.mark, () => center("markloop", 200), (it, ms) => place(it, b, sq(s * 1.7 * (1 - part(ms, 4600, 5000)), 200)));
   } else {
-    sprite(0, 1700, () => center("heal", 400), it => place(it, b, sq(s * 2.6, 400)));
+    sprite(0, 1700, () => center("heal", 400), it => place(it, b, sq(s * 0.65, 400)));
     sprite(100, 2000, () => png("glint"), (it, ms) => {
       const p = part(ms, 100, 2000);
-      place(it, { x: b.x + Math.sin(p * 9) * s * 0.35, y: b.y + s * (0.4 - p) }, sq(s * 0.9 * Math.sin(Math.PI * p), 256), undefined, p * 3);
+      place(it, { x: b.x + Math.sin(p * 9) * s * 0.35, y: b.y + s * (0.4 - p) }, sq(s * 0.25 * Math.sin(Math.PI * p), 256), undefined, p * 3);
     });
   }
   if (HIT[kind]) {
     const at = HIT[kind];
-    for (const victim of kind === "hadar" || kind === "dawn" ? around : ["burning", "ward", "fire", "orb"].includes(kind) ? [] : [b]) {
+    for (const victim of kind === "hadar" || kind === "dawn" ? around : ["burning", "ward", "fire", "orb", "guide", "heal", "hword"].includes(kind) ? [] : [b]) {
       sprite(at, at + 240, () => png("impact"), (it, ms) =>
         place(it, victim, sq(s * (1.6 + 2 * ease(part(ms, at, at + 240))), 256), undefined, 0.2));
     }
@@ -429,7 +430,7 @@ async function effect(kind, a, b, s, dpi, around, element, power) {
     (it, ms) => { it.uniforms[0].value = Math.max(0.03, part(ms, from, from + length)); });
   const moment = HIT[kind] ?? 500, strong = power === "crit";
   for (const spot of kind === "hadar" || kind === "bless" || kind === "dawn" ? around : ["burning", "faerie"].includes(kind) ? [] : [b]) {
-    const shrink = kind === "orb" || kind === "fire" ? 0.25 : kind === "charm" ? 0.5 : 1;
+    const shrink = kind === "orb" || kind === "fire" ? 0.25 : kind === "guide" ? 0.3 : kind === "dawn" ? 0.5 : ["heal", "hword"].includes(kind) ? 0.3 : kind === "charm" ? 0.5 : 1;
     burst(spot, moment, kind === "orb" ? 1600 : strong ? 1200 : 950, s * 4.6 * level.size * shrink);
     if (strong) burst(spot, moment + 140, 800, s * 9 * shrink);
   }
